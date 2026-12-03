@@ -20,7 +20,7 @@ services:
       - umbrel_main_network
     container_name: rzo-btc-solo-pool_rpc-forwarder_1
   pool:
-    image: ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime:1.0.3
+    image: ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime:1.0.4
     restart: always
     user: '0:0'
     network_mode: service:rpc-forwarder
@@ -61,7 +61,8 @@ services:
         echo "RPC-Forwarder erreichbar - starte RZO BTC Solo Pool"
 
 
-        echo "$$(cat /proc/sys/kernel/random/uuid)" > /data/ipc-run-id
+        echo "$$(cat /proc/sys/kernel/random/uuid)" > /data/ipc-run-id.tmp &&
+        mv /data/ipc-run-id.tmp /data/ipc-run-id || exit 1
 
         exec >> /data/pool-runtime.log 2>&1
 

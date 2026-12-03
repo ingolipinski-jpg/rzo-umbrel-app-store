@@ -68,6 +68,8 @@ def collect():
             result["detail"] = "Ungültige Pool-Laufzeitkennung"
             return result
 
+        result["run_id"] = run_id
+
         if not LOG.is_file():
             result["detail"] = "IPC-Ereignisdatei fehlt"
             return result

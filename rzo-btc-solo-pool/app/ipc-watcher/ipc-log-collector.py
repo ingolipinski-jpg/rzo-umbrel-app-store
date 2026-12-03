@@ -29,7 +29,16 @@ MAX_BYTES = 262144
 MAX_POOL_LOG_BYTES = 8 * 1024 * 1024
 
 
-def write_event(message, run_id):
+def write_event(message, run_id, run_started):
+    # Strip terminal formatting, not the original timestamp.
+    message = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", message)
+    stamp = message.split(None, 1)[0] if message.strip() else ""
+    try:
+        event_time = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        if event_time.tzinfo is None or event_time.timestamp() < run_started:
+            return
+    except (ValueError, OverflowError):
+        return
     lower = message.lower()
     pattern = next((p for p in PATTERNS if p in lower), None)
     if pattern is None:
@@ -40,7 +49,7 @@ def write_event(message, run_id):
     if height:
         event += f" height={height.group(1)}"
 
-    stamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    stamp = event_time.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
     DEST.parent.mkdir(parents=True, exist_ok=True)
 
     with DEST.open("a", encoding="utf-8") as stream:
@@ -67,7 +76,10 @@ def main():
 
     while True:
         try:
-            run_id = RUN_FILE.read_text(encoding="utf-8").strip()
+            # Read run ID and start time from the same open file.
+            with RUN_FILE.open(encoding="utf-8") as run_stream:
+                run_id = run_stream.read().strip()
+                run_started = os.fstat(run_stream.fileno()).st_mtime
 
             if not re.fullmatch(r"[0-9a-fA-F-]{36}", run_id):
                 time.sleep(1)
@@ -95,7 +107,7 @@ def main():
                         break
 
                     position = stream.tell()
-                    write_event(line, run_id)
+                    write_event(line, run_id, run_started)
 
             # In-place truncation: Pool behält seinen Dateideskriptor.
             # Die Datei kann zwischen zwei Prüfungen kurzzeitig größer sein.

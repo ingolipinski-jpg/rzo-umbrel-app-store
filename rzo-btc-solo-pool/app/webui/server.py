@@ -354,6 +354,10 @@ def read_ipc_status() -> dict[str, Any]:
         if not isinstance(data, dict):
             return unknown
 
+        run_id = Path("/home/umbrel/para-data/ipc-run-id").read_text(encoding="utf-8").strip()
+        if not run_id or data.get("run_id") != run_id:
+            return {**unknown, "detail": "IPC-Status gehört nicht zur aktuellen Pool-Laufzeit"}
+
         checked_at = int(data.get("checked_at") or 0)
         age = int(time.time()) - checked_at
 
@@ -1830,8 +1834,44 @@ def _rzo_pool_blocks() -> dict[str, Any]:
             raw_blocks = []
 
         blocks = []
+        recent_hashes = {
+            raw.lower() for raw in raw_blocks
+            if isinstance(raw, str) and len(raw) == 64
+            and all(c in "0123456789abcdefABCDEF" for c in raw)
+        }
+        event_metadata = {}
+        if recent_hashes:
+            try:
+                # Bound disk reads regardless of the total size of the event log.
+                with open(_RZO_LIVE_EVENT_PATH, "rb") as stream:
+                    stream.seek(0, 2)
+                    start = max(0, stream.tell() - 2 * 1024 * 1024)
+                    stream.seek(start)
+                    if start:
+                        stream.readline()
+                    tail = stream.read(2 * 1024 * 1024)
+                for line in reversed(tail.splitlines()):
+                    try:
+                        event = json.loads(line)
+                    except (ValueError, UnicodeError):
+                        continue
+                    if not isinstance(event, dict) or event.get("type") != "block_found":
+                        continue
+                    h = str(event.get("blockhash") or event.get("block_hash") or "").lower()
+                    if h in recent_hashes and h not in event_metadata:
+                        event_metadata[h] = event
+                    if len(event_metadata) == len(recent_hashes):
+                        break
+            except OSError:
+                pass
 
         for raw in raw_blocks:
+            if isinstance(raw, str) and raw.lower() in recent_hashes:
+                h = raw.lower()
+                event = event_metadata.get(h, {})
+                raw = {"hash": h, "height": event.get("blockheight"),
+                       "timestamp": event.get("timestamp"), "address": event.get("address"),
+                       "worker_name": event.get("workername")}
             if not isinstance(raw, dict):
                 continue
 
