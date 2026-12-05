@@ -20,7 +20,12 @@ services:
       - umbrel_main_network
     container_name: rzo-btc-solo-pool_rpc-forwarder_1
   pool:
-    image: ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime:1.0.4
+    logging:
+      driver: json-file
+      options:
+        max-size: "64m"
+        max-file: "4"
+    image: ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime:1.0.5
     restart: always
     user: '0:0'
     network_mode: service:rpc-forwarder
@@ -37,6 +42,11 @@ services:
       BTC_RPC_PORT: ${APP_BITCOIN_RPC_PORT}
       BTC_ZMQ_PORT: ${APP_BITCOIN_ZMQ_HASHBLOCK_PORT}
       RUST_LOG: para=debug,bitcoind_async_client=info
+      RZO_RUNTIME_LOG: /data/pool-runtime.log
+      GLIBC_TUNABLES: "glibc.malloc.mmap_threshold=131072"
+      RZO_ALLOCATOR_TRIM: "1"
+      RZO_ALLOCATOR_TRIM_MIN_MIB: "256"
+      RZO_ALLOCATOR_TRIM_INTERVAL_SECS: "300"
     entrypoint:
       - /bin/bash
       - '-lc'
@@ -64,7 +74,7 @@ services:
         echo "$$(cat /proc/sys/kernel/random/uuid)" > /data/ipc-run-id.tmp &&
         mv /data/ipc-run-id.tmp /data/ipc-run-id || exit 1
 
-        exec >> /data/pool-runtime.log 2>&1
+        
 
         exec /usr/local/bin/para pool --address 0.0.0.0 --port 42069
         --high-diff-port 42068 --http-port 42070 --chain mainnet

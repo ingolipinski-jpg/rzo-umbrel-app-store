@@ -4,7 +4,19 @@ id: rzo-btc-solo-pool
 category: bitcoin
 name: RZO Bitcoin Solo Pool
 icon: "https://raw.githubusercontent.com/ingolipinski-jpg/rzo-umbrel-app-store/main/rzo-btc-solo-pool/icon.png?v=2"
-version: "1.0.4"
+version: "1.0.5"
+releaseNotes: |-
+  Stabilitäts-, Performance- und Wartungsupdate.
+  
+  - Native Mining-IPC: Blockhash-Byte-Reihenfolge bei der Tip-Erkennung korrigiert; unnötige RPC-Fallbacks durch falsche Hash-Zuordnung vermieden.
+  - Speicherverwaltung: optimierter Allocator und automatische Rückgabe freier Speicherbereiche an das Betriebssystem. Produktive Prüfparameter: 256 MiB RssAnon, 300 Sekunden.
+  - Mining-Engine: redundante IPC-/ZMQ-Job-Publikationen unterdrückt, ohne notwendige Blockwechsel oder reguläre Template-Updates zu unterdrücken. Native Templates bleiben auf 512 Einträge begrenzt, auch bei ID-Lücken.
+  - Logging: native Rotation bei 64 MiB mit bis zu 192 unkomprimierten Archiven (rund 12 GiB plus aktive Datei). Collector an Dateiwechselsicherheit angepasst; bestehende Runtime-Logs werden beim Update erhalten. Ziel: mindestens sieben Tage Historie bei normalem Logaufkommen.
+  - Unverändert: Native IPC primär, RPC-Fallback, ZMQ, fortlaufende IPC-Wiederverbindung, Stratum V1 mit BIP-310/320 und 20-Sekunden-Updates auf beiden Ports. WebUI, Best Difficulty, Datenbank und Statistiken bleiben beim Update erhalten. Neuinstallationen starten mit leeren Bestwerten.
+  
+  Qualitätssicherung: 735 automatisierte Tests bestanden. 49.320 akzeptierte Regtest-Shares ohne Rejects; Logrotation unter Last und Collector-Abgleich bestanden. Fünf gültige Regtest-Blöcke (3 IPC, 2 RPC) im finalen Mining-Test durch Bitcoin Core bestätigt; IPC-Failover und Reorganisationen bestanden. Im separaten Job-Vergleich wurden 224 redundante Benachrichtigungen auf null reduziert. Isolierte Compose-Abnahme für Update, Neustart, Rollback und Neuinstallation bestanden.
+  
+  Die langfristige RAM-Entwicklung und tatsächliche Log-Aufbewahrungsdauer werden im Mainnet-Betrieb überprüft. Regtest-Ergebnisse sind keine Garantie für Mainnet-Blockfunde oder höhere Hashrate.
 dependencies:
   - bitcoin
 tagline: RZO Bitcoin Solo Mining Pool

@@ -26,7 +26,6 @@ PATTERNS = (
 )
 
 MAX_BYTES = 262144
-MAX_POOL_LOG_BYTES = 8 * 1024 * 1024
 
 
 def write_event(message, run_id, run_started):
@@ -70,54 +69,60 @@ def write_event(message, run_id, run_started):
 
 
 
-def main():
-    position = 0
-    active_run = None
+def follow_once(run_id, run_started, offsets, finished):
+    # The Rust writer closes each archived inode before the next record.
+    # Follow by inode, not pathname; drain any final records after rename.
+    prefix = SOURCE.name + "."
+    archives = sorted(p for p in SOURCE.parent.glob(prefix + "*")
+                      if re.fullmatch(r"[0-9]{39}", p.name[len(prefix):]))
+    finished.intersection_update(str(p) for p in archives)
+    for path in archives + [SOURCE]:
+        archived = path != SOURCE
+        if archived and str(path) in finished:
+            continue
+        try:
+            with path.open("rb") as stream:
+                st = os.fstat(stream.fileno())
+                identity = (st.st_dev, st.st_ino)
+                if st.st_mtime < run_started:
+                    continue
+                offset = offsets.get(identity, 0)
+                if offset > st.st_size:
+                    offset = 0
+                stream.seek(offset)
+                while True:
+                    line = stream.readline()
+                    if not line or not line.endswith(b"\n"):
+                        break
+                    write_event(line.decode("utf-8", errors="replace"), run_id, run_started)
+                    offsets[identity] = stream.tell()
+                if archived:
+                    finished.add(str(path))
+                    offsets.pop(identity, None)
+        except FileNotFoundError:
+            continue
+    # An active inode may have been renamed after glob(); keep its offset until drained.
+    # Finished archives are keyed by pathname, avoiding suppression on inode reuse.
 
+
+def main():
+    offsets = {}
+    finished = set()
+    active_run = None
     while True:
         try:
-            # Read run ID and start time from the same open file.
             with RUN_FILE.open(encoding="utf-8") as run_stream:
                 run_id = run_stream.read().strip()
                 run_started = os.fstat(run_stream.fileno()).st_mtime
-
             if not re.fullmatch(r"[0-9a-fA-F-]{36}", run_id):
                 time.sleep(1)
                 continue
-
             if run_id != active_run:
                 active_run = run_id
-                position = 0
-
-            if not SOURCE.exists():
-                time.sleep(1)
-                continue
-
-            size = SOURCE.stat().st_size
-
-            if size < position:
-                position = 0
-
-            with SOURCE.open("r", encoding="utf-8", errors="replace") as stream:
-                stream.seek(position)
-
-                while True:
-                    line = stream.readline()
-                    if not line:
-                        break
-
-                    position = stream.tell()
-                    write_event(line, run_id, run_started)
-
-            # In-place truncation: Pool behält seinen Dateideskriptor.
-            # Die Datei kann zwischen zwei Prüfungen kurzzeitig größer sein.
-            if SOURCE.stat().st_size > MAX_POOL_LOG_BYTES:
-                with SOURCE.open("r+b") as output:
-                    output.truncate(0)
-                position = 0
-
+                offsets.clear()
+                finished.clear()
+            follow_once(run_id, run_started, offsets, finished)
             time.sleep(0.5)
-
         except OSError:
             time.sleep(2)
 

@@ -11,6 +11,6 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          image=ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime:1.0.4
+          image=ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime:1.0.5
           docker pull --platform linux/amd64 "$image"
-          test "$(docker image inspect "$image" --format '{{.Id}}')" = 'sha256:62efe64488780d2576770e62a04f7642304c0afbe5ffba1b132e382ce25df988'
+          test "$(docker image inspect "$image" --format '{{.Id}}')" = 'sha256:bf413edf1853e0eb2671821b5aa51f791ebf843db860a53d602b5d17e78d46ae'
