@@ -88,12 +88,11 @@ services:
       - rpc-forwarder
     container_name: rzo-btc-solo-pool_pool_1
   ipc-log-collector:
-    image: python:3.13-slim
+    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.0.6
     restart: unless-stopped
     network_mode: none
     user: '0:0'
     volumes:
-      - ${APP_DATA_DIR}/app/ipc-watcher:/app:ro
       - ${APP_DATA_DIR}/data/para:/para-data
     environment:
       RZO_POOL_LOG: /para-data/pool-runtime.log
@@ -103,15 +102,14 @@ services:
     command:
       - python3
       - -B
-      - /app/ipc-log-collector.py
+      - /ipc-watcher/ipc-log-collector.py
 
   ipc-watcher:
-    image: python:3.13-slim
+    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.0.6
     restart: unless-stopped
     network_mode: none
     user: '0:0'
     volumes:
-      - ${APP_DATA_DIR}/app/ipc-watcher:/app:ro
       - ${APP_DATA_DIR}/data/para:/para-data:ro
       - ${APP_DATA_DIR}/data/webui:/webui-data
     environment:
@@ -122,17 +120,16 @@ services:
     command:
       - python3
       - -B
-      - /app/ipc-watcher.py
+      - /ipc-watcher/ipc-watcher.py
 
   device-watcher:
-    image: python:3.13-slim
+    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.0.6
     restart: always
     user: '0:0'
     network_mode: service:rpc-forwarder
     cap_add:
       - NET_RAW
     volumes:
-      - ${APP_DATA_DIR}/app/device-watcher:/watcher:ro
       - ${APP_DATA_DIR}/data/webui:/home/umbrel/rzo-webui-data
     command:
       - python3
@@ -167,7 +164,7 @@ services:
         done
 
   webui:
-    image: python:3.13-slim
+    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.0.6
     container_name: rzo-btc-solo-pool_webui_1
     restart: always
     user: '1000:1000'
@@ -185,7 +182,6 @@ services:
       ZMQ_SEQUENCE_PORT: ${APP_BITCOIN_ZMQ_SEQUENCE_PORT}
       ZMQ_HASHTX_PORT: ${APP_BITCOIN_ZMQ_HASHTX_PORT}
     volumes:
-      - ${APP_DATA_DIR}/app/webui:/app:ro
       - ${APP_DATA_DIR}/data/webui:/home/umbrel/rzo-webui-data
       - ${APP_DATA_DIR}/data/para:/home/umbrel/para-data:ro
     command:
@@ -202,15 +198,13 @@ services:
       webui-data-init:
         condition: service_completed_successfully
   widget-server:
-    image: python:3.13-slim
+    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.0.6
     restart: always
     user: '1000:1000'
     working_dir: /widget
     environment:
       PYTHONDONTWRITEBYTECODE: '1'
       RZO_WEBUI_BASE: http://webui:2020
-    volumes:
-      - ${APP_DATA_DIR}/widget:/widget:ro
     command:
       - python3
       - '-u'
