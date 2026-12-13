@@ -9,11 +9,11 @@
 
     <link rel="icon" href="/img/rzo.svg">
     <link rel="stylesheet" href="css/modern-normalize.css">
-    <link rel="stylesheet" href="css/custom.css?v=stratum-layout-2">
+    <link rel="stylesheet" href="css/custom.css?v=3.3.4">
 
   <script>
   (()=>{
-    const marker="rzo-cache-reset-2.2.1";
+    const marker="rzo-cache-reset-3.3.4";
     if(localStorage.getItem(marker)) return;
     localStorage.setItem(marker,"1");
     if("caches" in window) caches.keys().then(keys=>Promise.all(keys.map(k=>caches.delete(k))));
@@ -229,6 +229,33 @@
 <script src="/js/search.js" defer></script>
 
 
+<section class="rzo-section rzo-hybrid-panel" id="hybrid-pool">
+  <div class="rzo-section-heading"><div><span class="rzo-kicker">HYBRID IPC</span><h2>Mining-Verbindungen</h2></div></div>
+  <p id="hybrid-status" role="status">Verbindungsdaten werden geladen …</p>
+  <div id="hybrid-pool-metrics" class="rzo-hybrid-grid"></div>
+  <h3>Hybrid IPC · Konfiguration</h3>
+  <p id="hybrid-config-status" role="status">Konfiguration wird geladen …</p>
+  <div id="hybrid-config-metrics" class="rzo-hybrid-grid"></div>
+  <details id="hybrid-fee-control" hidden>
+    <summary>Gebührenschwelle ändern (Administrator)</summary>
+    <form id="hybrid-fee-form" autocomplete="off">
+      <label for="hybrid-fee-value">Gebührenverbesserung (Sats)</label>
+      <input id="hybrid-fee-value" type="number" min="1" max="2100000000000000" step="1" required value="100">
+      <label for="hybrid-fee-key">Admin-Schlüssel</label>
+      <input id="hybrid-fee-key" type="password" autocomplete="off" required minlength="64" maxlength="64">
+      <button type="submit">Speichern</button>
+      <p id="hybrid-fee-result" role="status">Nur über HTTPS oder einen lokalen SSH-Tunnel verwenden. SRI-Startwert: 100 Sats.</p>
+    </form>
+  </details>
+  <h3>Template- und Submission-Telemetrie</h3>
+  <p id="hybrid-telemetry-status" role="status">Telemetrie wird geladen …</p>
+  <div id="hybrid-telemetry-metrics" class="rzo-hybrid-grid"></div>
+  <p class="rzo-hybrid-note">Letzte beobachtete Ereignisse der aktuellen Pool-Laufzeit. Abruf-, Publikations- und Einreichungszeiten sind unterschiedliche Messgrößen; keine Messung der P2P-Ausbreitung.</p>
+  <p id="hybrid-authority" style="overflow-wrap:anywhere"></p>
+  <p class="rzo-hybrid-note">SV2: LAN-IP deines Umbrel-Hosts, Port 42079, öffentlicher Authority-Key. Benutzername: Bitcoin-Adresse.Worker. JDP und TDP verwenden denselben SV2-Port. Keine Aussage über die aktuelle IPC-Verfügbarkeit; keine öffentliche Portweiterleitung erforderlich.</p>
+  <p class="rzo-hybrid-note">Aktive Mining-Sessions und Channels; keine Zählung unautorisierter TCP-Verbindungen oder separater JDP-/TDP-Clients. Hashrate aus Shares (5 Min.). Die SV2-Nominalhashrate wird vom Client gemeldet.</p>
+</section>
+
 <section class="rzo-connect-section" id="miner-verbinden">
   <div class="rzo-section-heading">
     <div>
@@ -237,7 +264,7 @@
     </div>
 
     <span class="rzo-pill rzo-connect-online">
-      Öffentlich erreichbar
+      Öffentlicher Zugang (Weiterleitung erforderlich)
     </span>
   </div>
 
@@ -393,9 +420,9 @@
 
   <div class="rzo-connect-note">
     <strong>Welchen Port soll ich verwenden?</strong><br>
-    Port <strong>2018</strong> ist der normale RZO-Stratum-Zugang mit
+    Öffentlich: Port <strong>2018</strong> (LAN: <strong>42069</strong>) ist der normale RZO-Stratum-Zugang mit
     Start-Difficulty <strong>1.000</strong>.<br>
-    Port <strong>2028</strong> ist der High-Diff-Zugang mit
+    Öffentlich: Port <strong>2028</strong> (LAN: <strong>42068</strong>) ist der High-Diff-Zugang mit
     Start-Difficulty <strong>1.000.000</strong>.
 
     <br><br>
@@ -410,12 +437,13 @@
 </main>
 
     <footer>
-        RZO WebUI v3.2.0 · RechenZauberOnline · Stratum 2018 · WebUI 2020
+        RZO WebUI v3.3.4 · RechenZauberOnline · Stratum 2018 · WebUI 2020
     </footer>
 
     <script src="js/api.js"></script>
   <script src="/js/connection.js" defer></script>
-  <script src="/js/v2.js?v=3.2.0" defer></script>
+  <script src="/js/v2.js?v=3.3.4" defer></script>
+  <script src="/js/hybrid.js?v=3.3.4" defer></script>
 </body>
 
 </html>

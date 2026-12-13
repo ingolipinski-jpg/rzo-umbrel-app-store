@@ -16,6 +16,7 @@ services:
       - '42068:42068'
       - '42069:42069'
       - '42070:42070'
+      - '42079:42079'
     networks:
       - umbrel_main_network
     container_name: rzo-btc-solo-pool_rpc-forwarder_1
@@ -25,14 +26,16 @@ services:
       options:
         max-size: "64m"
         max-file: "4"
-    image: ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime:1.0.5
+    image: ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime:1.1.0-port42079@sha256:39f64b86439fa0ea930f1fc4951b6ace99729f7e6d294d0d1fb742b877be2a1e
     restart: always
     user: '0:0'
     network_mode: service:rpc-forwarder
     volumes:
       - ${UMBREL_ROOT}/app-data/bitcoin/data/bitcoin:/ipc-node:ro
       - ${APP_DATA_DIR}/data/para:/data
+      - ${APP_DATA_DIR}/data/webui:/hybrid-control:ro
     environment:
+      RZO_TEMPLATE_GAIN_FILE: /hybrid-control/rzo-fee-threshold.sats
       RZO_IPC_SOCKET: /ipc-node/node.sock
       RZO_ENONCE_STATE_FILE: /data/enonce-counter.state
       LD_LIBRARY_PATH: /native
@@ -76,11 +79,11 @@ services:
 
         
 
-        exec /usr/local/bin/para pool --address 0.0.0.0 --port 42069
+        exec /usr/local/bin/rzo-hybrid-entrypoint pool --address 0.0.0.0 --port 42069
         --high-diff-port 42068 --http-port 42070 --chain mainnet
         --bitcoin-rpc-port 8332 --bitcoin-rpc-username "$${BTC_RPC_USER}"
         --bitcoin-rpc-password "$${BTC_RPC_PASS}" --start-diff 1000 --min-diff
-        512 --vardiff-period 3.33 --vardiff-window 300 --update-interval 20
+        512 --vardiff-period 3.33 --vardiff-window 300
         --zmq-block-notifications "tcp://$${BTC_NODE_IP}:$${BTC_ZMQ_PORT}"
         --enonce1-size 4 --enonce2-size 8 --bitcoind-timeout 60 --data-dir /data
         --store-path /data/para.redb --events-file /data/events.json
@@ -88,7 +91,7 @@ services:
       - rpc-forwarder
     container_name: rzo-btc-solo-pool_pool_1
   ipc-log-collector:
-    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.0.6
+    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.1.0-port42079@sha256:dd048da172d630287a05ba53a29bd7dc23331617d29b9a0a3de835a3964d64ba
     restart: unless-stopped
     network_mode: none
     user: '0:0'
@@ -105,7 +108,7 @@ services:
       - /ipc-watcher/ipc-log-collector.py
 
   ipc-watcher:
-    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.0.6
+    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.1.0-port42079@sha256:dd048da172d630287a05ba53a29bd7dc23331617d29b9a0a3de835a3964d64ba
     restart: unless-stopped
     network_mode: none
     user: '0:0'
@@ -123,7 +126,7 @@ services:
       - /ipc-watcher/ipc-watcher.py
 
   device-watcher:
-    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.0.6
+    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.1.0-port42079@sha256:dd048da172d630287a05ba53a29bd7dc23331617d29b9a0a3de835a3964d64ba
     restart: always
     user: '0:0'
     network_mode: service:rpc-forwarder
@@ -139,6 +142,27 @@ services:
       - rpc-forwarder
       - pool
     container_name: rzo-btc-solo-pool_device-watcher_1
+  hybrid-telemetry:
+    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.1.0-port42079@sha256:dd048da172d630287a05ba53a29bd7dc23331617d29b9a0a3de835a3964d64ba
+    restart: unless-stopped
+    user: '0:0'
+    network_mode: service:rpc-forwarder
+    cap_drop:
+      - ALL
+    cap_add:
+      - DAC_OVERRIDE
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ${APP_DATA_DIR}/data/para:/para-data:ro
+      - ${APP_DATA_DIR}/data/webui:/webui-data
+    environment:
+      PYTHONDONTWRITEBYTECODE: '1'
+    command: [python3, -B, /watcher/hybrid-telemetry.py]
+    depends_on:
+      - rpc-forwarder
+      - pool
+      - webui-data-init
   webui-data-init:
     image: python:3.13-slim
     restart: "no"
@@ -164,7 +188,7 @@ services:
         done
 
   webui:
-    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.0.6
+    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.1.0-port42079@sha256:dd048da172d630287a05ba53a29bd7dc23331617d29b9a0a3de835a3964d64ba
     container_name: rzo-btc-solo-pool_webui_1
     restart: always
     user: '1000:1000'
@@ -198,7 +222,7 @@ services:
       webui-data-init:
         condition: service_completed_successfully
   widget-server:
-    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.0.6
+    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.1.0-port42079@sha256:dd048da172d630287a05ba53a29bd7dc23331617d29b9a0a3de835a3964d64ba
     restart: always
     user: '1000:1000'
     working_dir: /widget

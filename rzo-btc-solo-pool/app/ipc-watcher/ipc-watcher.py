@@ -22,6 +22,10 @@ RUN_FILE = Path(os.environ.get(
 MAX_AGE = 120
 
 EVENTS = (
+    ("rzo template_published source=native_ipc", "confirmed"),
+    ("rzo template_published source=rpc_fallback", "fallback"),
+    ("rzo template_published source=mining_job_rpc", "fallback"),
+    ("rzo wait_next lost readiness", "error"),
     ("rzo template source=native_ipc", "confirmed"),
     ("rzo template source=rpc_fallback", "fallback"),
     ("native ipc published immediately", "confirmed"),
@@ -145,7 +149,7 @@ def collect():
         if latest_time is None:
             result["detail"] = "Keine IPC-Ereignisse dieser Pool-Laufzeit"
         elif now - latest_time > MAX_AGE:
-            result["detail"] = "IPC-Ereignisse veraltet"
+            result["detail"] = "Letzter IPC-Nachweis älter als 120 s; kein aktueller Health-Nachweis"
         elif latest == "connected":
             result["detail"] = "IPC verbunden; Template noch nicht bestätigt"
         else:

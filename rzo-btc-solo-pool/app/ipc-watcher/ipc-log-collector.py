@@ -14,6 +14,10 @@ DEST = Path(os.environ.get("RZO_IPC_LOG", "/para-data/ipc-events.log"))
 RUN_FILE = Path(os.environ.get("RZO_IPC_RUN_FILE", "/para-data/ipc-run-id"))
 
 PATTERNS = (
+    "rzo template_published source=native_ipc",
+    "rzo template_published source=rpc_fallback",
+    "rzo template_published source=mining_job_rpc",
+    "rzo wait_next lost readiness",
     "rzo template source=native_ipc",
     "rzo template source=rpc_fallback",
     "native ipc published immediately",

@@ -818,6 +818,7 @@ function renderDashboard(data) {
 
   updateWorkerSummary(latestWorkers);
   renderWorkers();
+  document.dispatchEvent(new CustomEvent("rzo:miner-connections", {detail: data.connections}));
   updateSparkline(totalHashrate);
   updateBestDiffProgress(data.all_time_best_share ?? data.best_share);
 
@@ -977,6 +978,7 @@ async function loadAddress(address, showLoading = true) {
     window.history.replaceState({}, "", url);
   } catch (error) {
     setConnectionState(false, "Keine Minerdaten verfügbar");
+    document.dispatchEvent(new CustomEvent("rzo:miner-connections-unavailable"));
 
     if (showLoading) {
       elements.dashboard.hidden = true;

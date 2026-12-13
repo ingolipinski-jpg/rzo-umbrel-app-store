@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 
 import json
+import hashlib
+import hmac
+import secrets
+import stat
+import tempfile
+import math
 import os
 import re
 import socket
@@ -39,6 +45,66 @@ RZO_INSTALLATION_ID_PATH = Path(
     "/home/umbrel/rzo-webui-data/rzo-installation-id"
 )
 RZO_INSTALLATION_ID_LOCK = threading.Lock()
+RZO_FEE_DIR = Path("/home/umbrel/rzo-webui-data")
+RZO_FEE_FILE = RZO_FEE_DIR / "rzo-fee-threshold.sats"
+RZO_FEE_ADMIN = RZO_FEE_DIR / "rzo-fee-admin.key"
+RZO_FEE_LOCK = threading.Lock()
+
+
+def _rzo_fee_admin_key() -> str:
+    # The key is host-readable only; never return it via an HTTP endpoint.
+    with RZO_FEE_LOCK:
+        if not RZO_FEE_ADMIN.exists():
+            value = secrets.token_hex(32)
+            fd, tmp = tempfile.mkstemp(prefix=".rzo-admin-", dir=RZO_FEE_DIR)
+            try:
+                with os.fdopen(fd, "w", encoding="ascii") as f:
+                    f.write(value + "\n")
+                    f.flush()
+                    os.fsync(f.fileno())
+                # Publish only a complete key; never replace an existing one.
+                try:
+                    os.link(tmp, RZO_FEE_ADMIN)
+                except FileExistsError:
+                    pass
+                dirfd = os.open(RZO_FEE_DIR, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    os.fsync(dirfd)
+                finally:
+                    os.close(dirfd)
+            finally:
+                os.unlink(tmp)
+        fd = os.open(RZO_FEE_ADMIN, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "r", encoding="ascii") as f:
+            st = os.fstat(f.fileno())
+            if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
+                raise ValueError("unsafe admin key permissions")
+            value = f.read(66).strip()
+        if not re.fullmatch(r"[0-9a-f]{64}", value):
+            raise ValueError("invalid admin key")
+        return value
+
+
+def _rzo_set_fee_threshold(value: int) -> None:
+    if type(value) is not int or not 1 <= value <= 2_100_000_000_000_000:
+        raise ValueError("invalid fee threshold")
+    with RZO_FEE_LOCK:
+        fd, tmp = tempfile.mkstemp(prefix=".rzo-fee-", dir=RZO_FEE_DIR)
+        try:
+            with os.fdopen(fd, "w", encoding="ascii") as f:
+                f.write(str(value) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, RZO_FEE_FILE)
+            dirfd = os.open(RZO_FEE_DIR, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(dirfd)
+            finally:
+                os.close(dirfd)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+
 
 
 def _rzo_installation_id() -> str:
@@ -292,7 +358,7 @@ def backend_json(path: str) -> Any:
         f"{BACKEND_BASE}{path}",
         headers={
             "Accept": "application/json",
-            "User-Agent": "RZO-WebUI/3.2.0",
+            "User-Agent": "RZO-WebUI/3.3.4",
         },
     )
 
@@ -1180,6 +1246,167 @@ def _rzo_public_cached(key: str, builder):
     return payload
 
 
+def _rzo_connection_summary(sessions: list[dict[str, Any]]) -> dict[str, Any]:
+    """Count authenticated mining sessions; a transport may carry several channels."""
+    groups = {p: {"sessions": 0, "transports": set(), "hashrate_5m": 0.0,
+                  "nominal_hashrate_hs": 0.0, "nominal_count": 0}
+              for p in ("SV1", "SV2", "unknown")}
+    all_transports = set()
+    unknown_transport = 0
+    rows = []
+    for session in sessions:
+        if not isinstance(session, dict):
+            continue
+        conn = session.get("connection")
+        conn = conn if isinstance(conn, dict) else {}
+        stats = session.get("stats")
+        stats = stats if isinstance(stats, dict) else {}
+        protocol = conn.get("protocol")
+        protocol = protocol if protocol in ("SV1", "SV2") else "unknown"
+        group = groups[protocol]
+        group["sessions"] += 1
+        transport = conn.get("transport_id")
+        if isinstance(transport, str) and transport:
+            all_transports.add(transport)
+            group["transports"].add(transport)
+        else:
+            unknown_transport += 1
+        def number(value):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                return None
+            return value if math.isfinite(value) and value >= 0 else None
+        effective = number(stats.get("hashrate_5m"))
+        nominal = number(conn.get("nominal_hashrate_hs")) if protocol == "SV2" else None
+        group["hashrate_5m"] += effective or 0
+        if nominal is not None:
+            group["nominal_hashrate_hs"] += nominal
+            group["nominal_count"] += 1
+        rows.append({
+            "worker": str(session.get("worker_name") or "")[:256],
+            "protocol": protocol,
+            "channel_id": number(conn.get("channel_id")) if protocol == "SV2" else None,
+            "channel_type": conn.get("channel_type") if conn.get("channel_type") in ("standard", "extended") else None,
+            "custom_work": conn.get("custom_work") is True,
+            "connection_uptime_secs": number(conn.get("connection_uptime_secs")),
+            "hashrate_5m": effective,
+            "nominal_hashrate_hs": nominal,
+            "accepted_shares": number(stats.get("accepted_shares")),
+            "rejected_shares": number(stats.get("rejected_shares")),
+        })
+    summary = {"session_count": len(rows), "known_transport_count": len(all_transports),
+               "unknown_transport_sessions": unknown_transport, "protocols": {}}
+    for protocol, group in groups.items():
+        summary["protocols"][protocol] = {
+            "sessions": group["sessions"], "known_transports": len(group["transports"]),
+            "hashrate_5m": group["hashrate_5m"],
+            "nominal_hashrate_hs": group["nominal_hashrate_hs"] if group["nominal_count"] else None,
+            "nominal_count": group["nominal_count"],
+        }
+    return {"summary": summary, "rows": rows}
+
+
+def _rzo_hybrid_config() -> dict[str, Any]:
+    raw = backend_json("/api/pool/hybrid-config")
+    if not isinstance(raw, dict):
+        raise ValueError("hybrid configuration unavailable")
+    # Strictly whitelist public fields; the SRI authority encoding is Base58Check
+    # of little-endian version 1 (u16) followed by the 32-byte x-only public key.
+    result = {k: raw.get(k) for k in (
+        "template_mode_configured", "template_min_gain_sat", "template_min_gain_live_configured", "template_max_age_secs",
+        "native_template_mode", "rpc_fallback_interval_secs",
+        "sv1_keepalive_secs", "sv2_requested",
+    )}
+    result["sv2_listener"] = None
+    listener = raw.get("sv2_listener")
+    if isinstance(listener, dict):
+        public_hex = listener.get("authority_xonly")
+        if not isinstance(public_hex, str) or not re.fullmatch(r"[0-9a-f]{64}", public_hex):
+            raise ValueError("invalid public authority key")
+        payload = b"\x01\x00" + bytes.fromhex(public_hex)
+        checked = payload + hashlib.sha256(hashlib.sha256(payload).digest()).digest()[:4]
+        alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+        n = int.from_bytes(checked, "big")
+        key = ""
+        while n:
+            n, digit = divmod(n, 58)
+            key = alphabet[digit] + key
+        result["sv2_listener"] = {
+            "port": listener.get("port"), "authority_public_key": key,
+            "authority_xonly": public_hex,
+            "jdp_enabled": listener.get("jdp_enabled") is True,
+            "tdp_enabled": listener.get("tdp_enabled") is True,
+        }
+    return result
+
+
+def _rzo_telemetry_snapshot():
+    try:
+        path = Path("/home/umbrel/rzo-webui-data/rzo-hybrid-telemetry.json")
+        with path.open("rb") as f:
+            raw = f.read(262145)
+        if len(raw) > 262144:
+            return None
+        data = json.loads(raw)
+        run = Path("/home/umbrel/para-data/ipc-run-id").read_text().strip()
+        if data.get("run_id") != run or not 0 <= time.time()-data["checked_at"] <= 120:
+            return None
+        return data
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return None
+
+
+def _rzo_public_telemetry():
+    data = _rzo_telemetry_snapshot()
+    if not data:
+        raise ValueError("telemetry unavailable")
+    # Explicit field allowlist, no device identifiers, private IPs or raw logs.
+    fields = {"template": ("at","source","reason","height","reward_sat","fees_sat","gain_sat"),
+              "submission": ("at","path","height","accepted","duration_ms"),
+              "template_fetch": ("at","source","height","duration_ms"),
+              "rpc_publish_latency": ("at","stage","height","elapsed_us")}
+    observations = data.get("observations", {})
+    return {"checked_at":data["checked_at"], "observations": {k:{f:observations[k].get(f) for f in keys} for k,keys in fields.items() if isinstance(observations.get(k),dict)}}
+
+
+def _rzo_hardware_for_sessions(sessions, address):
+    data = _rzo_telemetry_snapshot()
+    if not data:
+        return {"status":"unavailable","devices":[]}
+    # Address-scoped response; bind to a unique active worker. Explicit username
+    # mapping permits devices behind a local translator. Never expose peer_ip.
+    identities = {}
+    for session in sessions:
+        if not isinstance(session,dict):
+            continue
+        conn = session.get("connection") or {}
+        username = session.get("username")
+        if not isinstance(username,str) or username.split(".",1)[0] != address:
+            continue
+        identities.setdefault(username, set()).add(conn.get("peer_ip"))
+    rows = []
+    for device in data.get("devices",[]):
+        if not isinstance(device,dict) or not 0 <= time.time()-device.get("sample_at",0) <= 120:
+            continue
+        explicit = device.get("username")
+        # The watcher only assigns an implicit username for a unique active
+        # connection IP across all sessions. Explicit mapping can cover translators.
+        if not explicit or explicit not in identities:
+            continue
+        rows.append({**{k:device.get(k) for k in ("model","sample_at","status","hardware_hashrate_hs","power_w","asic_temp_c","vr_temp_c","uptime_secs","efficiency_j_th")},"worker":explicit.split(".",1)[1] if "." in explicit else ""})
+    return {"status":data.get("device_config","unavailable"),"devices":rows}
+
+
+def _rzo_hybrid_overview() -> dict[str, Any]:
+    def build():
+        raw = backend_json("/api/pool/connections")
+        if not isinstance(raw, dict) or not isinstance(raw.get("sessions"), list):
+            raise ValueError("connection API unavailable")
+        # Never pass the per-session data through the public pool endpoint.
+        summary = _rzo_connection_summary(raw["sessions"])["summary"]
+        return {**summary, "updated_at": int(time.time())}
+    return _rzo_public_cached("hybrid-overview", build)
+
+
 def _rzo_pool_top_shares() -> dict[str, Any]:
     def build():
 
@@ -1960,7 +2187,7 @@ def _rzo_pool_blocks() -> dict[str, Any]:
 
 
 class RZOHandler(SimpleHTTPRequestHandler):
-    server_version = "RZO-WebUI/3.2.0"
+    server_version = "RZO-WebUI/3.3.4"
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(WEB_ROOT), **kwargs)
@@ -2298,6 +2525,7 @@ class RZOHandler(SimpleHTTPRequestHandler):
                 "rejected_work": stats.get("rejected_work", 0),
 
                 "workers": workers,
+                "connections": {**_rzo_connection_summary(raw_sessions), "hardware": _rzo_hardware_for_sessions(raw_sessions, address)},
             }
 
             self.send_json(200, response)
@@ -2361,6 +2589,39 @@ class RZOHandler(SimpleHTTPRequestHandler):
             self.send_header("Expires", "0")
         super().end_headers()
 
+    def do_POST(self) -> None:
+        if self.path != "/api/admin/template-fee-threshold":
+            self.send_json(404, {"error": "endpoint_not_found"})
+            return
+        self.close_connection = True
+        supplied = self.headers.get("X-RZO-Admin-Key", "")
+        try:
+            if not re.fullmatch(r"[0-9a-f]{64}", supplied) or not hmac.compare_digest(supplied, _rzo_fee_admin_key()):
+                self.send_json(403, {"error": "admin_key_required"})
+                return
+            if self.headers.get("Content-Type") != "application/json" or self.headers.get("Transfer-Encoding"):
+                self.send_json(415, {"error": "json_required"})
+                return
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 1 <= size <= 128:
+                raise ValueError("invalid size")
+            self.connection.settimeout(5)
+            payload = json.loads(self.rfile.read(size))
+            if not isinstance(payload, dict) or set(payload) != {"fee_threshold_sat"}:
+                raise ValueError("invalid payload")
+            value = payload["fee_threshold_sat"]
+            if type(value) is not int or not 1 <= value <= 2_100_000_000_000_000:
+                raise ValueError("invalid fee threshold")
+            if not _rzo_hybrid_config().get("template_min_gain_live_configured"):
+                self.send_json(503, {"error": "live_configuration_unavailable"})
+                return
+            _rzo_set_fee_threshold(value)
+            self.send_json(200, {"saved": True, "fee_threshold_sat": value})
+        except (ValueError, TypeError, TimeoutError):
+            self.send_json(400, {"error": "invalid_request"})
+        except Exception:
+            self.send_json(503, {"error": "configuration_unavailable"})
+
     def do_GET(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
@@ -2378,6 +2639,27 @@ class RZOHandler(SimpleHTTPRequestHandler):
                     503,
                     {"error": "installation_id_unavailable"},
                 )
+            return
+
+        if path == "/api/pool/hybrid-config":
+            try:
+                self.send_json(200, _rzo_hybrid_config())
+            except Exception:
+                self.send_json(503, {"error": "hybrid_config_unavailable"})
+            return
+
+        if path == "/api/pool/hybrid-telemetry":
+            try:
+                self.send_json(200, _rzo_public_telemetry())
+            except Exception:
+                self.send_json(503, {"error": "hybrid_telemetry_unavailable"})
+            return
+
+        if path == "/api/pool/hybrid-overview":
+            try:
+                self.send_json(200, _rzo_hybrid_overview())
+            except Exception:
+                self.send_json(503, {"error": "hybrid_overview_unavailable"})
             return
 
         if path == "/api/pool/live-counts":
@@ -2761,6 +3043,7 @@ class RZOHandler(SimpleHTTPRequestHandler):
         # Sensible Rohdaten niemals direkt an den Browser ausgeben
         if path in {
             "/api/pool/users",
+            "/api/pool/connections",
             "/api/router/status",
             "/api/users",
         }:
@@ -2786,6 +3069,10 @@ class RZOHandler(SimpleHTTPRequestHandler):
 
 
 def main() -> None:
+    try:
+        _rzo_fee_admin_key()
+    except (OSError, ValueError):
+        print("RZO: fee administration key unavailable; public read-only UI continues")
     history_thread = threading.Thread(
         target=_rzo_hashrate_history_worker,
         name="rzo-hashrate-history",

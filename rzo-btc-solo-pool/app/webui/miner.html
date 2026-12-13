@@ -12,11 +12,11 @@
 
   <link rel="icon" href="/img/rzo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/modern-normalize.css">
-  <link rel="stylesheet" href="/css/custom.css?v=stratum-layout-2">
+  <link rel="stylesheet" href="/css/custom.css?v=3.3.4">
 
   <script>
   (()=>{
-    const marker="rzo-cache-reset-2.2.1";
+    const marker="rzo-cache-reset-3.3.4";
     if(localStorage.getItem(marker)) return;
     localStorage.setItem(marker,"1");
     if("caches" in window) caches.keys().then(keys=>Promise.all(keys.map(k=>caches.delete(k))));
@@ -104,6 +104,20 @@
         </button>
       </div>
 
+      <section class="rzo-section rzo-hybrid-panel" id="hybrid-miner">
+        <div class="rzo-section-heading"><div><span class="rzo-kicker">HYBRID IPC</span><h2>Aktive Mining-Sessions</h2></div></div>
+        <p id="hybrid-miner-status" role="status">Verbindungsdaten werden geladen …</p>
+        <div class="rzo-hybrid-scroll"><table class="rzo-hybrid-table">
+          <thead><tr><th>Worker</th><th>Protokoll / Channel</th><th>Verbindungsdauer</th><th>Effektiv 5 Min.</th><th>Nominal (Client)</th><th>Accepted</th><th>Rejected</th></tr></thead>
+          <tbody id="hybrid-miner-rows"></tbody>
+        </table>
+        <h3>Hardware-Telemetrie</h3>
+        <p id="hybrid-hardware-status" role="status">Hardware-Daten werden geladen …</p>
+        <div id="hybrid-hardware-metrics" class="rzo-hybrid-grid"></div>
+        <p class="rzo-hybrid-note">Gerätewerte aus der konfigurierten lokalen Management-API, separat von effektiver Pool-Hashrate. Keine automatische LAN-Suche.</p>
+</div>
+        <p class="rzo-hybrid-note">Jeder Channel einzeln; Verbindungsdauer ist nicht die Geräte-Uptime. Die Nominalhashrate ist keine Hardware-Messung.</p>
+      </section>
       <section class="rzo-network-strip">
         <article>
           <span>Bitcoin-Block</span>
@@ -340,7 +354,7 @@
     </div>
 
     <span class="rzo-pill rzo-connect-online">
-      Öffentlich erreichbar
+      Öffentlicher Zugang (Weiterleitung erforderlich)
     </span>
   </div>
 
@@ -496,9 +510,9 @@
 
   <div class="rzo-connect-note">
     <strong>Welchen Port soll ich verwenden?</strong><br>
-    Port <strong>2018</strong> ist der normale RZO-Stratum-Zugang mit
+    Öffentlich: Port <strong>2018</strong> (LAN: <strong>42069</strong>) ist der normale RZO-Stratum-Zugang mit
     Start-Difficulty <strong>1.000</strong>.<br>
-    Port <strong>2028</strong> ist der High-Diff-Zugang mit
+    Öffentlich: Port <strong>2028</strong> (LAN: <strong>42068</strong>) ist der High-Diff-Zugang mit
     Start-Difficulty <strong>1.000.000</strong>.
 
     <br><br>
@@ -513,11 +527,12 @@
 </main>
 
   <footer class="rzo-footer">
-    RZO WebUI v3.2.0 · RechenZauberOnline · lokale Bitcoin-Solo-Pool-WebUI
+    RZO WebUI v3.3.4 · RechenZauberOnline · lokale Bitcoin-Solo-Pool-WebUI
   </footer>
 
-  <script src="/js/miner.js" defer></script>
+  <script src="/js/miner.js?v=3.3.4" defer></script>
   <script src="/js/connection.js" defer></script>
-  <script src="/js/v2.js?v=3.2.0" defer></script>
+  <script src="/js/v2.js?v=3.3.4" defer></script>
+  <script src="/js/hybrid.js?v=3.3.4" defer></script>
 </body>
 </html>

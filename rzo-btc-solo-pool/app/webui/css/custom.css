@@ -1947,3 +1947,16 @@ footer {
     grid-column:2;
   }
 }
+
+/* Hybrid IPC: additive panels, existing layouts unchanged */
+.rzo-hybrid-panel { border:1px solid var(--border); border-radius:18px; padding:22px; background:var(--panel); margin-block:24px; }
+.rzo-hybrid-panel p { color:var(--muted); line-height:1.55; }
+.rzo-hybrid-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
+.rzo-hybrid-metric { display:grid; gap:9px; padding:16px; border:1px solid var(--border); border-radius:12px; }
+.rzo-hybrid-metric strong { font-size:clamp(20px,3vw,30px); }
+.rzo-hybrid-metric span,.rzo-hybrid-metric small,.rzo-hybrid-note { color:var(--muted); font-size:13px; }
+.rzo-hybrid-scroll { overflow-x:auto; }
+.rzo-hybrid-table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; text-align:left; font-size:13px; }
+.rzo-hybrid-table th,.rzo-hybrid-table td { padding:12px; border-bottom:1px solid var(--border); white-space:nowrap; }
+.rzo-hybrid-table th { color:var(--muted); font-weight:600; }
+.rzo-hybrid-table td:first-child { white-space:normal; overflow-wrap:anywhere; min-width:110px; }
