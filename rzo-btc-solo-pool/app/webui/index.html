@@ -9,11 +9,11 @@
 
     <link rel="icon" href="/img/rzo.svg">
     <link rel="stylesheet" href="css/modern-normalize.css">
-    <link rel="stylesheet" href="css/custom.css?v=3.3.4">
+    <link rel="stylesheet" href="css/custom.css?v=3.3.5">
 
   <script>
   (()=>{
-    const marker="rzo-cache-reset-3.3.4";
+    const marker="rzo-cache-reset-3.3.5";
     if(localStorage.getItem(marker)) return;
     localStorage.setItem(marker,"1");
     if("caches" in window) caches.keys().then(keys=>Promise.all(keys.map(k=>caches.delete(k))));
@@ -437,13 +437,13 @@
 </main>
 
     <footer>
-        RZO WebUI v3.3.4 · RechenZauberOnline · Stratum 2018 · WebUI 2020
+        RZO WebUI v3.3.5 · RechenZauberOnline · Stratum 2018 · WebUI 2020
     </footer>
 
     <script src="js/api.js"></script>
   <script src="/js/connection.js" defer></script>
-  <script src="/js/v2.js?v=3.3.4" defer></script>
-  <script src="/js/hybrid.js?v=3.3.4" defer></script>
+  <script src="/js/v2.js?v=3.3.5" defer></script>
+  <script src="/js/hybrid.js?v=3.3.6" defer></script>
 </body>
 
 </html>

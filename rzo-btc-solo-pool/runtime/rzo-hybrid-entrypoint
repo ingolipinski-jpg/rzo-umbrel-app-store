@@ -107,4 +107,17 @@ if [[ "$sv2" == 1 ]]; then
     export RZO_SV2_JDP_ENABLED="$jdp" RZO_SV2_TDP_ENABLED="$tdp"
 fi
 printf 'RZO Hybrid startup: mode=%s gain=%s age=%s keepalive=%s SV2=%s JDP=%s TDP=%s\n' "$mode" "$gain" "$age" "$keepalive" "$sv2" "$RZO_SV2_JDP_ENABLED" "$RZO_SV2_TDP_ENABLED"
+# SRI is local only. Direct high-difficulty SV1 remains available.
+unset RZO_SRI_TRANSLATOR_LISTEN
+if [[ "$sv2" == 1 && "${RZO_SRI_MODE:-direct}" == sri ]]; then
+    wallet_file="$config_dir/sri-wallet.conf"
+    if [[ -f "$wallet_file" && ! -L "$wallet_file" && -O "$wallet_file" ]]; then
+        wallet=$(cat -- "$wallet_file")
+        export RZO_SRI_TRANSLATOR_WALLET="$wallet"
+        export RZO_SRI_TRANSLATOR_LISTEN=0.0.0.0:42069
+    else
+        unset RZO_SRI_TRANSLATOR_WALLET
+        echo "RZO: SRI wallet not configured; direct SV1 enabled" >&2
+    fi
+fi
 exec /usr/local/bin/para "$@"

@@ -1250,7 +1250,7 @@ def _rzo_connection_summary(sessions: list[dict[str, Any]]) -> dict[str, Any]:
     """Count authenticated mining sessions; a transport may carry several channels."""
     groups = {p: {"sessions": 0, "transports": set(), "hashrate_5m": 0.0,
                   "nominal_hashrate_hs": 0.0, "nominal_count": 0}
-              for p in ("SV1", "SV2", "unknown")}
+              for p in ("SV1", "SV1/SRI", "SV2", "unknown")}
     all_transports = set()
     unknown_transport = 0
     rows = []
@@ -1262,7 +1262,7 @@ def _rzo_connection_summary(sessions: list[dict[str, Any]]) -> dict[str, Any]:
         stats = session.get("stats")
         stats = stats if isinstance(stats, dict) else {}
         protocol = conn.get("protocol")
-        protocol = protocol if protocol in ("SV1", "SV2") else "unknown"
+        protocol = protocol if protocol in ("SV1", "SV1/SRI", "SV2") else "unknown"
         group = groups[protocol]
         group["sessions"] += 1
         transport = conn.get("transport_id")
@@ -1316,6 +1316,12 @@ def _rzo_hybrid_config() -> dict[str, Any]:
         "native_template_mode", "rpc_fallback_interval_secs",
         "sv1_keepalive_secs", "sv2_requested",
     )}
+    result["template_gain_observed_sat"] = raw.get("template_gain_observed_sat")
+    try:
+        saved = int(RZO_FEE_FILE.read_text(encoding="ascii").strip())
+        result["template_gain_saved_sat"] = saved if 1 <= saved <= 2_100_000_000_000_000 else None
+    except (OSError, ValueError):
+        result["template_gain_saved_sat"] = None
     result["sv2_listener"] = None
     listener = raw.get("sv2_listener")
     if isinstance(listener, dict):
@@ -1867,186 +1873,63 @@ def _rzo_device_type(
     return "Unbekannt", "unknown"
 
 
+def _rzo_live_sessions():
+    def build():
+        raw = backend_json("/api/pool/connections")
+        if not isinstance(raw, dict) or not isinstance(raw.get("sessions"), list):
+            raise ValueError("Invalid live session snapshot")
+        sessions = raw["sessions"]
+        ids = set()
+        for session in sessions:
+            if not isinstance(session, dict) or not isinstance(session.get("stats"), dict):
+                raise ValueError("Invalid live session")
+            sid = session.get("id")
+            if not isinstance(sid, int) or sid in ids:
+                raise ValueError("Invalid or duplicate session ID")
+            ids.add(sid)
+        if raw.get("session_count") != len(sessions):
+            raise ValueError("Inconsistent session count")
+        return sessions
+    return _rzo_public_cached("ap5-live-sessions", build)
+
+
 def _rzo_pool_connected_miners() -> dict[str, Any]:
     def build():
-        raw_users = backend_json(
-            "/api/pool/users"
-        )
-
-        if isinstance(raw_users, dict):
-            raw_users = raw_users.get(
-                "users",
-                [],
-            )
-
-        if not isinstance(raw_users, list):
-            raw_users = []
-
-        agent_map = _rzo_load_device_agents()
-
-        alltime_exact, alltime_worker = (
-            _rzo_alltime_best_lookup()
-        )
-
+        agents = _rzo_load_device_agents()
         grouped = {}
-
-        total_hashrate = 0.0
-        total_working = 0
-
-        watcher_identified = 0
-        fallback_identified = 0
-        unknown = 0
-
-        for raw_user in raw_users:
-            if not isinstance(raw_user, dict):
-                continue
-
-            address = str(
-                raw_user.get("address")
-                or raw_user.get("username")
-                or ""
-            ).strip()
-
-            if not address:
-                continue
-
-            try:
-                encoded = urllib.parse.quote(
-                    address,
-                    safe="",
-                )
-
-                detail = backend_json(
-                    f"/api/pool/user/{encoded}"
-                )
-
-            except Exception:
-                continue
-
-            if not isinstance(detail, dict):
-                continue
-
-            sessions = detail.get(
-                "sessions",
-                [],
-            )
-
-            if not isinstance(sessions, list):
-                sessions = []
-
-            for session in sessions:
-                if not isinstance(session, dict):
-                    continue
-
-                worker = str(
-                    session.get("worker_name")
-                    or ""
-                ).strip()
-
-                stats = session.get("stats")
-
-                if not isinstance(stats, dict):
-                    stats = {}
-
-                hashrate = _rzo_safe_float(
-                    stats.get("hashrate_5m")
-                )
-
-                current_best = _rzo_safe_float(
-                    stats.get("best_share")
-                )
-
-                stored = agent_map.get(
-                    f"{address}|{worker}",
-                    {},
-                )
-
-                user_agent = str(
-                    stored.get("user_agent")
-                    or ""
-                ).strip()
-
-                device_type, source = (
-                    _rzo_device_type(
-                        user_agent,
-                        worker,
-                    )
-                )
-
-                # Connected Miners zeigt bewusst nur die
-                # aktuelle Best Difficulty der aktiven Session.
-                best = current_best
-
-                row = grouped.setdefault(
-                    device_type,
-                    {
-                        "type": device_type,
-                        "working": 0,
-                        "hashrate_5m": 0.0,
-                        "best_share": 0.0,
-                        "watcher": 0,
-                        "fallback": 0,
-                        "unknown": 0,
-                    },
-                )
-
-                row["working"] += 1
-                row["hashrate_5m"] += hashrate
-                row["best_share"] = max(
-                    row["best_share"],
-                    best,
-                )
-
-                if source == "watcher":
-                    row["watcher"] += 1
-                    watcher_identified += 1
-
-                elif source == "worker-fallback":
-                    row["fallback"] += 1
-                    fallback_identified += 1
-
-                else:
-                    row["unknown"] += 1
-                    unknown += 1
-
-                total_hashrate += hashrate
-                total_working += 1
-
+        counts = {"watcher": 0, "worker-fallback": 0, "unknown": 0}
+        total = 0.0
+        sessions = _rzo_live_sessions()
+        for session in sessions:
+            address = str(session.get("address") or "")
+            worker = str(session.get("worker_name") or "")
+            stats = session["stats"]
+            rate = _rzo_safe_float(stats.get("hashrate_5m"))
+            best = _rzo_safe_float(stats.get("best_share"))
+            if not math.isfinite(rate) or not math.isfinite(best):
+                raise ValueError("Invalid mining statistics")
+            agent = agents.get(f"{address}|{worker}", {})
+            device, source = _rzo_device_type(str(agent.get("user_agent") or ""), worker)
+            if source not in counts:
+                source = "unknown"
+            counts[source] += 1
+            row = grouped.setdefault(device, {"type": device, "working": 0,
+                "hashrate_5m": 0.0, "best_share": 0.0, "watcher": 0,
+                "fallback": 0, "unknown": 0})
+            row["working"] += 1
+            row["hashrate_5m"] += rate
+            row["best_share"] = max(row["best_share"], best)
+            row["fallback" if source == "worker-fallback" else source] += 1
+            total += rate
         rows = list(grouped.values())
-
         for row in rows:
-            row["pool_share_pct"] = (
-                row["hashrate_5m"]
-                / total_hashrate
-                * 100.0
-                if total_hashrate > 0
-                else 0.0
-            )
-
-        rows.sort(
-            key=lambda row: (
-                -float(row["hashrate_5m"]),
-                -int(row["working"]),
-                str(row["type"]).lower(),
-            )
-        )
-
-        return {
-            "scope": "pool",
-            "working": total_working,
-            "type_count": len(rows),
-            "hashrate_5m": total_hashrate,
-            "watcher_identified": watcher_identified,
-            "fallback_identified": fallback_identified,
-            "unknown": unknown,
-            "rows": rows,
-            "updated_at": int(time.time()),
-        }
-
-    return _rzo_public_cached(
-        "connected-miners",
-        build,
-    )
+            row["pool_share_pct"] = row["hashrate_5m"] / total * 100 if total else 0.0
+        rows.sort(key=lambda r: (-r["hashrate_5m"], -r["working"], r["type"]))
+        return {"scope": "pool", "working": len(sessions), "type_count": len(rows),
+                "hashrate_5m": total, "watcher_identified": counts["watcher"],
+                "fallback_identified": counts["worker-fallback"], "unknown": counts["unknown"],
+                "count_basis": "mining_sessions", "rows": rows, "updated_at": int(time.time())}
+    return _rzo_public_cached("connected-miners", build)
 
 
 def _rzo_pool_blocks() -> dict[str, Any]:
@@ -2616,7 +2499,7 @@ class RZOHandler(SimpleHTTPRequestHandler):
                 self.send_json(503, {"error": "live_configuration_unavailable"})
                 return
             _rzo_set_fee_threshold(value)
-            self.send_json(200, {"saved": True, "fee_threshold_sat": value})
+            self.send_json(200, {"saved": True, "fee_threshold_sat": value, "confirmation": "pending"})
         except (ValueError, TypeError, TimeoutError):
             self.send_json(400, {"error": "invalid_request"})
         except Exception:
@@ -2664,40 +2547,13 @@ class RZOHandler(SimpleHTTPRequestHandler):
 
         if path == "/api/pool/live-counts":
             try:
-                users = backend_json("/api/pool/users")
-
-                if not isinstance(users, list):
-                    raise ValueError(
-                        "Unerwartete Antwort von /api/pool/users"
-                    )
-
-                active_users = 0
-                active_sessions = 0
-
-                for user in users:
-                    if not isinstance(user, dict):
-                        continue
-
-                    try:
-                        sessions = int(
-                            user.get("session_count", 0) or 0
-                        )
-                    except (TypeError, ValueError):
-                        sessions = 0
-
-                    if sessions <= 0:
-                        continue
-
-                    active_users += 1
-                    active_sessions += sessions
-
-                # In der Live-Anzeige zählen wir ausschließlich
-                # tatsächlich verbundene Stratum-Worker.
-                # Historische worker_count-Werte werden ignoriert.
+                sessions = _rzo_live_sessions()
+                addresses = {s["address"] for s in sessions}
+                workers = {(s["address"], s["worker_name"]) for s in sessions}
                 payload = {
-                    "active_users": active_users,
-                    "active_workers": active_sessions,
-                    "active_sessions": active_sessions,
+                    "active_users": len(addresses),
+                    "active_workers": len(workers),
+                    "active_sessions": len(sessions),
                 }
 
                 self.send_json(200, payload)

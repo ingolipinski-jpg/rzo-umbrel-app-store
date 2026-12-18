@@ -102,7 +102,9 @@
       if (!response.ok) throw new Error("unavailable");
       const d = await response.json(), s = d.sv2_listener;
       const items = [metric("Template-Modus",d.template_mode_configured === "dynamic" ? "Ereignisgesteuert" : "–","Kein periodischer IPC-Job-Wechsel"),
-        metric("Gebühren-Schwelle",`${fmt(d.template_min_gain_sat)} sats`,"Zusätzlicher Vorlagen-Ertrag"),
+        metric("Gebührenschwelle · gespeichert",d.template_gain_saved_sat == null ? "–" : `${fmt(d.template_gain_saved_sat)} sats`,"Persistente Einstellung"),
+        metric("Gebührenschwelle · Engine gelesen",`${fmt(d.template_min_gain_sat)} sats`,"Konfigurationswert, keine Job-Bestätigung"),
+        ...["Native IPC", "Template-Policy", "TDP"].map((name,i)=>metric(name+" · zuletzt gelesen",d.template_gain_observed_sat?.[i] == null ? "–" : `${fmt(d.template_gain_observed_sat[i])} sats`,"Letzter beobachteter Wert im jeweiligen Mining-Pfad")),
         metric("Native IPC-Templates",d.native_template_mode === "event-driven" ? "Ereignisgesteuert" : "–","Chain-Tip und Gebührenverbesserung"),
         metric("Max. Vorlagenalter",d.template_max_age_secs === 0 ? "Aus" : `${fmt(d.template_max_age_secs)} s`,"Kein altersbedingter Job-Wechsel"),
         metric("RPC-Notfallabfrage",`${fmt(d.rpc_fallback_interval_secs)} s`,"Nur bei fehlender nativer Template-Quelle"),
@@ -134,7 +136,17 @@
       const res = await fetch("/api/admin/template-fee-threshold", {method:"POST", headers:{"Content-Type":"application/json","X-RZO-Admin-Key":key}, body:JSON.stringify({fee_threshold_sat:value}), cache:"no-store", signal:AbortSignal.timeout(10000)});
       if (!res.ok) throw new Error(res.status === 403 ? "Admin-Schlüssel ungültig." : "Speichern fehlgeschlagen.");
       const d = await res.json(); if (!d.saved || d.fee_threshold_sat !== value) throw new Error("Speichern nicht bestätigt.");
-      status.textContent = `${fmt(value)} Sats gespeichert. Übernahme beim nächsten IPC-Wartezyklus; kein Neustart.`;
+      status.textContent = `${fmt(value)} Sats gespeichert; warte auf Mining-Kern.`;
+      for (let i=0;i<8;i++) {
+        await new Promise(resolve=>setTimeout(resolve,1000));
+        const check = await fetch("/api/pool/hybrid-config",{cache:"no-store",signal:AbortSignal.timeout(5000)});
+        if (!check.ok) continue;
+        const state = await check.json();
+        if (state.template_gain_saved_sat === value && state.template_min_gain_sat === value && state.template_gain_observed_sat?.[0] === value) {
+          status.textContent = `${fmt(value)} Sats gespeichert; Native IPC hat den Wert gelesen.`; break;
+        }
+        if (i===7) status.textContent = `${fmt(value)} Sats gespeichert; Native IPC-Übernahme noch nicht bestätigt.`;
+      }
       refreshConfig();
     } catch (error) { status.textContent = error.message || "Speichern fehlgeschlagen."; }
     finally { button.disabled = false; }

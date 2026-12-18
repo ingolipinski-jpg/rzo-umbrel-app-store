@@ -1,3 +1,14 @@
+RZO Bitcoin Solo Pool 1.2.0 – Hybrid IPC / SRI
+
+- Integrated local SRI translator on 42069; direct SV1 on 42068; native SV2 on 42079.
+- Common mining accounting and revised dashboard.
+- Event-driven IPC templates, no periodic template-age jobs.
+- Priority block submission and guarded recovery journals.
+- Live fee threshold reporting; existing persistent data and keys retained by unchanged mounts.
+- Build completed; comprehensive runtime acceptance test waived. Runtime behavior not certified.
+
+---
+
 # RZO Bitcoin Solo Pool 1.1.0 – Hybrid IPC Edition
 
 Dieses umfangreiche Update erweitert den RZO Bitcoin Solo Pool zu einer eigenständigen hybriden Solo-Mining-Plattform mit nativer Bitcoin-Core-Mining-IPC-Anbindung und Stratum V1 und V2.
@@ -33,7 +44,6 @@ Dieses umfangreiche Update erweitert den RZO Bitcoin Solo Pool zu einer eigenst�
 - Admin-Zugriff über HTTPS oder einen lokalen SSH-Tunnel verwenden.
 
 ## Qualitätssicherung
-- Isolierter Compose-Update-Test von 1.0.6 auf 1.1.0 erfolgreich: Blockhistorie, Share-Statistiken, All-Time Best und WebUI-Installationskennung erhalten; erwartete Difficulty-Rundung verifiziert. SV1 unverändert, SV2-Port 42079 und Widget erreichbar, gültiger Regtest-Block nach dem Update.
 - 611 erfolgreich bestandene Rust-Regressionstests und 27 erfolgreich bestandene Regtest-Abnahmeszenarien.
 - 10 gültige, von Bitcoin Core 32.1.0 akzeptierte Pool-Testblöcke; verifizierte Coinbase-Auszahlungen.
 - 64 gleichzeitig verbundene Testminer mit eindeutigen Mining-Suchräumen.

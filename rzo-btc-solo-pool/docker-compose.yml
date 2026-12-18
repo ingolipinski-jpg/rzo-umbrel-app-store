@@ -26,7 +26,7 @@ services:
       options:
         max-size: "64m"
         max-file: "4"
-    image: ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime:1.1.0-port42079@sha256:39f64b86439fa0ea930f1fc4951b6ace99729f7e6d294d0d1fb742b877be2a1e
+    image: ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime:1.2.0@sha256:1b800fe3ce9f76444e5ecde30b5b9f849d7306a5612c02b328d57fcc81c8183f
     restart: always
     user: '0:0'
     network_mode: service:rpc-forwarder
@@ -36,6 +36,7 @@ services:
       - ${APP_DATA_DIR}/data/webui:/hybrid-control:ro
     environment:
       RZO_TEMPLATE_GAIN_FILE: /hybrid-control/rzo-fee-threshold.sats
+      RZO_SRI_MODE: sri
       RZO_IPC_SOCKET: /ipc-node/node.sock
       RZO_ENONCE_STATE_FILE: /data/enonce-counter.state
       LD_LIBRARY_PATH: /native
@@ -91,7 +92,7 @@ services:
       - rpc-forwarder
     container_name: rzo-btc-solo-pool_pool_1
   ipc-log-collector:
-    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.1.0-port42079@sha256:dd048da172d630287a05ba53a29bd7dc23331617d29b9a0a3de835a3964d64ba
+    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.2.0@sha256:6b9ced571a5d00d4b96fe4ab8ac60e726860ca4064e973e55960fbe4e3926f0f
     restart: unless-stopped
     network_mode: none
     user: '0:0'
@@ -108,7 +109,7 @@ services:
       - /ipc-watcher/ipc-log-collector.py
 
   ipc-watcher:
-    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.1.0-port42079@sha256:dd048da172d630287a05ba53a29bd7dc23331617d29b9a0a3de835a3964d64ba
+    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.2.0@sha256:6b9ced571a5d00d4b96fe4ab8ac60e726860ca4064e973e55960fbe4e3926f0f
     restart: unless-stopped
     network_mode: none
     user: '0:0'
@@ -126,7 +127,7 @@ services:
       - /ipc-watcher/ipc-watcher.py
 
   device-watcher:
-    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.1.0-port42079@sha256:dd048da172d630287a05ba53a29bd7dc23331617d29b9a0a3de835a3964d64ba
+    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.2.0@sha256:6b9ced571a5d00d4b96fe4ab8ac60e726860ca4064e973e55960fbe4e3926f0f
     restart: always
     user: '0:0'
     network_mode: service:rpc-forwarder
@@ -143,7 +144,7 @@ services:
       - pool
     container_name: rzo-btc-solo-pool_device-watcher_1
   hybrid-telemetry:
-    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.1.0-port42079@sha256:dd048da172d630287a05ba53a29bd7dc23331617d29b9a0a3de835a3964d64ba
+    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.2.0@sha256:6b9ced571a5d00d4b96fe4ab8ac60e726860ca4064e973e55960fbe4e3926f0f
     restart: unless-stopped
     user: '0:0'
     network_mode: service:rpc-forwarder
@@ -188,7 +189,7 @@ services:
         done
 
   webui:
-    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.1.0-port42079@sha256:dd048da172d630287a05ba53a29bd7dc23331617d29b9a0a3de835a3964d64ba
+    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.2.0@sha256:6b9ced571a5d00d4b96fe4ab8ac60e726860ca4064e973e55960fbe4e3926f0f
     container_name: rzo-btc-solo-pool_webui_1
     restart: always
     user: '1000:1000'
@@ -222,7 +223,7 @@ services:
       webui-data-init:
         condition: service_completed_successfully
   widget-server:
-    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.1.0-port42079@sha256:dd048da172d630287a05ba53a29bd7dc23331617d29b9a0a3de835a3964d64ba
+    image: ghcr.io/ingolipinski-jpg/rzo-pool-services:1.2.0@sha256:6b9ced571a5d00d4b96fe4ab8ac60e726860ca4064e973e55960fbe4e3926f0f
     restart: always
     user: '1000:1000'
     working_dir: /widget

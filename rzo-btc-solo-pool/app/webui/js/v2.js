@@ -297,6 +297,19 @@
         </div>
       </article>`;
     main.insertBefore(section, main.firstElementChild);
+    if (!isMiner) {
+      const chart = section.querySelector(".rzo-chart-panel");
+      const miners = section.querySelector("#rzo-connected-miners-panel");
+      const stats = main.querySelector(".stats-grid");
+      const details = main.querySelector(".details-grid");
+      if (chart && miners && stats && details) {
+        const overview = document.createElement("section");
+        overview.id = "rzo-ap5-overview";
+        overview.className = "rzo-section";
+        main.insertBefore(overview, section);
+        overview.append(chart, miners, stats, details);
+      }
+    }
     if ($("rzo-notify")) $("rzo-notify").onclick=async()=>{ if(!("Notification" in window)) return alert("Dieser Browser unterstützt keine Desktop-Benachrichtigungen."); const p=await Notification.requestPermission(); $("rzo-notify").textContent=p==="granted"?"Benachrichtigungen aktiv":"Nicht erlaubt"; };
     if ($("rzo-theme")) $("rzo-theme").onclick=()=>{document.documentElement.classList.toggle("rzo-light");localStorage.setItem("rzo-theme",document.documentElement.classList.contains("rzo-light")?"light":"dark");};
     if ($("rzo-export")) $("rzo-export").onclick=exportCsv;
@@ -625,14 +638,21 @@
     const unknown=number(payload?.unknown);
 
     if(badge){
-      badge.textContent=`${fmt(working,0)} WORKING`;
+      badge.textContent=`${fmt(working,0)} SESSIONS`;
+    }
+
+    if(payload?.unavailable){
+      if(badge) badge.textContent="NICHT VERFÜGBAR";
+      body.innerHTML=`<tr><td colspan="5">Live-Minerstatistik nicht verfügbar.</td></tr>`;
+      if(note) note.textContent="Keine gültige Antwort vom Mining-Kern.";
+      return;
     }
 
     if(!rows.length){
       body.innerHTML=`
         <tr>
           <td colspan="5">
-            Noch keine aktiven Miner gefunden.
+            Keine aktiven Mining-Sessions gefunden.
           </td>
         </tr>`;
 
@@ -979,7 +999,7 @@
           ? results[7].value
           : {
               rows:[],
-              working:0
+              working:0, unavailable:true
             };
 
       const hashrateHistory=
