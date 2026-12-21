@@ -107,11 +107,9 @@ services:
       init-state:
         condition: service_completed_successfully
     container_name: rzo-btc-solo-pool_pool_1
-    entrypoint: ["/bin/sh", "-eu", "-c"]
+    entrypoint: [python3, -B, -u, -c]
     command:
       - |
-        umask 077
-        python3 -B - <<'PY'
         import base64, hashlib, json, os, pathlib, time, urllib.request
         expected = "5fa797bd56fbe0f3f15463efb9e378f7e40f8eefb752d189f98387eb9a4a414b"
         assert hashlib.sha256(pathlib.Path("/usr/local/bin/para").read_bytes()).hexdigest() == expected, "Unexpected AP4 binary"
@@ -142,14 +140,31 @@ services:
         else:
             raise SystemExit("Core not synced, IPC unavailable, or RPC authentication failed")
         print("Core 32.x Mainnet, height", info["blocks"], "- native IPC ready")
-        PY
-        exec para pool --chain mainnet --address 0.0.0.0 --port 42069 --sv2-port 42079 --http-port 42070 \
-          --ipc-data-dir /data/ipc --ipc-version 32 --bitcoin-data-dir /core-ro \
-          --bitcoin-rpc-port "$${BTC_RPC_PORT}" --bitcoin-rpc-cookie-file /secrets/rpc-cookie \
-          --data-dir /data --sri-authority-file /data/authority.key \
-          --sri-extranonce2-size 8 --sri-min-hashrate 1160000000000 --sri-shares-per-minute 6 \
-          --fee-threshold 1000 --fee-min-interval 5 --miner-signature RZO_SOLO \
-          --http-api-token "$$(cat /secrets/api-token)" --http-admin-token "$$(cat /secrets/admin-token)"
+        os.umask(0o077)
+        def secret(name):
+            value = (pathlib.Path("/secrets") / name).read_text().strip()
+            if not value:
+                raise SystemExit("Required API credential is empty")
+            return value
+        args = [
+            "para", "pool", "--chain", "mainnet",
+            "--address", "0.0.0.0", "--port", "42069",
+            "--sv2-port", "42079", "--http-port", "42070",
+            "--ipc-data-dir", "/data/ipc", "--ipc-version", "32",
+            "--bitcoin-data-dir", "/core-ro",
+            "--bitcoin-rpc-port", os.environ["BTC_RPC_PORT"],
+            "--bitcoin-rpc-cookie-file", "/secrets/rpc-cookie",
+            "--data-dir", "/data", "--sri-authority-file", "/data/authority.key",
+            "--sri-extranonce2-size", "8",
+            "--sri-min-hashrate", "1160000000000",
+            "--sri-shares-per-minute", "6",
+            "--fee-threshold", "1000", "--fee-min-interval", "5",
+            "--miner-signature", "RZO_SOLO",
+            "--http-api-token", secret("api-token"),
+            "--http-admin-token", secret("admin-token"),
+        ]
+        # Direct argv execution: no shell continuation or Compose shell expansion.
+        os.execvp(args[0], args)
     healthcheck:
       test: ["CMD", "python3", "-B", "-c", "import json,pathlib,urllib.request; t=pathlib.Path('/secrets/admin-token').read_text().strip(); r=urllib.request.Request('http://127.0.0.1:42070/api/pool/ipc-status',headers={'Authorization':'Bearer '+t}); assert json.load(urllib.request.urlopen(r,timeout=4))['state']=='confirmed'"]
       interval: 20s
@@ -186,12 +201,16 @@ services:
       pool:
         condition: service_healthy
     container_name: rzo-btc-solo-pool_webui_1
-    entrypoint: ["/bin/sh", "-eu", "-c"]
+    entrypoint: [python3, -B, -u, -c]
     command:
       - |
-        umask 077
-        export RZO_BACKEND_TOKEN="$$(cat /secrets/admin-token)"
-        exec python3 -B /opt/rzo/webui/server.py
+        import os, pathlib, sys
+        os.umask(0o077)
+        token = pathlib.Path("/secrets/admin-token").read_text().strip()
+        if not token:
+            raise SystemExit("Required WebUI API credential is empty")
+        os.environ["RZO_BACKEND_TOKEN"] = token
+        os.execv(sys.executable, [sys.executable, "-B", "/opt/rzo/webui/server.py"])
     logging: *logs
   widget-server:
     image: *runtime
