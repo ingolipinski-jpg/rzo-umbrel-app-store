@@ -1,60 +1,58 @@
 manifestVersion: 1.1
-
 id: rzo-btc-solo-pool
 category: bitcoin
 name: RZO Bitcoin Solo Pool
 icon: "https://raw.githubusercontent.com/ingolipinski-jpg/rzo-umbrel-app-store/main/rzo-btc-solo-pool/icon.png?v=2"
-version: "1.2.0"
+version: "1.2.5"
 releaseNotes: |-
-  RZO Bitcoin Solo Pool 1.2.0 – Hybrid IPC / SRI
+  RZO Bitcoin Solo Pool 1.2.5 – Sovereign
 
-  - Integrated local SRI translator on 42069; direct SV1 on 42068; native SV2 on 42079.
-  - Common mining accounting and revised dashboard.
-  - Event-driven IPC templates, no periodic template-age jobs.
-  - Priority block submission and guarded recovery journals.
-  - Live fee threshold reporting; existing persistent data and keys retained by unchanged mounts.
-  - Build completed; comprehensive runtime acceptance test waived. Runtime behavior not certified.
-
+  - New single-process mining core based on the verified RZO baseline and integrated SRI Sovereign libraries.
+  - SV1 (42069) with 8-byte extranonce2; native SV2 (42079), including Standard and Extended channels.
+  - Individual miner payout addresses; no pool fee or default reward address.
+  - Native Bitcoin Core 32.x Mining IPC only: event-driven templates, no periodic template timer, no legacy RPC mining fallback.
+  - Persistent miner statistics, block candidate records, Noise authority key, RZO latency measurements, and RZO WebUI 3.3.4-sovereign.
+  - The Umbrel dashboard and app widget are included. Dashboard access uses Umbrel authentication.
+  - The prior direct SV1 port 42068 is removed. Use 42069 instead.
+  - Fresh Sovereign state is separate from previous Hybrid data; old state is not automatically migrated or deleted.
+  - Initial fee improvement threshold: 1,000 sats; five-second minimum spacing for fee-triggered updates, not a template timer. Changes require restart configuration.
+  - Four valid Regtest blocks accepted by Bitcoin Core 32.1.0, with individual payout addresses verified; native IPC, SV1, SV2 Standard/Extended, event-driven templates, latency and persistence exercised.
+  - Fujitsu Mainnet local RC startup confirmed native IPC, synced Core, saved statistics and reachable WebUI. No Mainnet block has been found or its public relay observed.
+  - Requires synced Bitcoin Core 32.x with Mining IPC enabled. Only install/update on the intended machine. Does not support legacy mining settings.
 dependencies:
   - bitcoin
-tagline: RZO Bitcoin Solo Mining Pool
+tagline: RZO Bitcoin Sovereign Solo Mining Pool
 description: >-
-  RZO Bitcoin Solo Pool with Para backend,
-  RZO WebUI and live Umbrel home-screen statistics.
-
+  Bitcoin solo mining with one integrated SRI SV1/SV2 mining core,
+  native Bitcoin Core Mining IPC, individual rewards and the RZO dashboard.
 developer: RechenZauberOnline
 website: "https://github.com/ingolipinski-jpg/rzo-umbrel-app-store"
-
-
 repo: "https://github.com/ingolipinski-jpg/rzo-umbrel-app-store"
 support: "https://github.com/ingolipinski-jpg/rzo-umbrel-app-store"
-
 port: 2020
-
 gallery: []
 path: ""
 defaultUsername: ""
 defaultPassword: ""
-
 widgets:
-  - id: "pool-stats"
-    type: "four-stats"
+  - id: pool-stats
+    type: four-stats
     refresh: "5s"
     endpoint: "widget-server:3000/api/widget/stats"
     link: ""
     example:
-      type: "four-stats"
+      type: four-stats
       link: ""
       items:
-        - title: "Hashrate"
+        - title: Hashrate
           text: "132.9"
-          subtext: "TH/s"
-        - title: "Users"
+          subtext: TH/s
+        - title: Users
           text: "4"
-          subtext: "active"
-        - title: "Workers"
+          subtext: active
+        - title: Workers
           text: "10"
-          subtext: "active"
-        - title: "Blocks"
+          subtext: active
+        - title: Blocks
           text: "0"
-          subtext: "found"
+          subtext: found

@@ -1,3 +1,20 @@
+RZO Bitcoin Solo Pool 1.2.5 – Sovereign
+
+- New single-process mining core based on the verified RZO baseline and integrated SRI Sovereign libraries.
+- SV1 (42069) with 8-byte extranonce2; native SV2 (42079), including Standard and Extended channels.
+- Individual miner payout addresses; no pool fee or default reward address.
+- Native Bitcoin Core 32.x Mining IPC only: event-driven templates, no periodic template timer, no legacy RPC mining fallback.
+- Persistent miner statistics, block candidate records, Noise authority key, RZO latency measurements, and RZO WebUI 3.3.4-sovereign.
+- The Umbrel dashboard and app widget are included. Dashboard access uses Umbrel authentication.
+- The prior direct SV1 port 42068 is removed. Use 42069 instead.
+- Fresh Sovereign state is separate from previous Hybrid data; old state is not automatically migrated or deleted.
+- Initial fee improvement threshold: 1,000 sats; five-second minimum spacing for fee-triggered updates, not a template timer. Changes require restart configuration.
+- Four valid Regtest blocks accepted by Bitcoin Core 32.1.0, with individual payout addresses verified; native IPC, SV1, SV2 Standard/Extended, event-driven templates, latency and persistence exercised.
+- Fujitsu Mainnet local RC startup confirmed native IPC, synced Core, saved statistics and reachable WebUI. No Mainnet block has been found or its public relay observed.
+- Requires synced Bitcoin Core 32.x with Mining IPC enabled. Only install/update on the intended machine. Does not support legacy mining settings.
+
+---
+
 RZO Bitcoin Solo Pool 1.2.0 – Hybrid IPC / SRI
 
 - Integrated local SRI translator on 42069; direct SV1 on 42068; native SV2 on 42079.
@@ -52,3 +69,4 @@ Dieses umfangreiche Update erweitert den RZO Bitcoin Solo Pool zu einer eigenst�
 Die Testergebnisse stammen aus einer isolierten Regtest-Umgebung, nicht aus Mainnet. Langfristige Mainnet-Stabilität, P2P-Blockverbreitung, vollständige externe SRI-Client- und Hardware-Firmware-Kompatibilität, visuelle Browserdarstellung und Migration bestehender Produktivdaten sind noch im praktischen Betrieb zu bestätigen. Eine vergleichende Leistungssteigerung ist nicht nachgewiesen.
 
 Entwicklungsziel: maximale effektive Mining-Leistung, minimale Latenz, unabhängiges Bitcoin-Solo-Mining und schnellstmögliche Einreichung eines gefundenen gültigen Blocks.
+
