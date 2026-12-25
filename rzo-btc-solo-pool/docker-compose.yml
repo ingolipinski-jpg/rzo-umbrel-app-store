@@ -4,7 +4,7 @@ services:
     environment:
       APP_HOST: rzo-btc-solo-pool_webui_1
       APP_PORT: 2020
-      PROXY_AUTH_ADD: "true"
+      PROXY_AUTH_ADD: "false"
     container_name: rzo-btc-solo-pool_app_proxy_1
   init-state:
     image: &runtime ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:17a703b0f42945c536ac01cf5e8de82912e0207f29501dfece0eaeed9c79dad4
@@ -250,7 +250,7 @@ services:
                         display = rate / 1e12
                         if rate < 1e12:
                             unit, display = "GH/s", rate / 1e9
-                        data = {"type":"four-stats","link":"","items":[
+                        data = {"type":"four-stats","refresh":"5s","link":"","items":[
                             {"title":"Hashrate","text":f"{display:.2f}","subtext":unit},
                             {"title":"Users","text":str(live["active_users"]),"subtext":"active"},
                             {"title":"Workers","text":str(live["active_workers"]),"subtext":"active"},
