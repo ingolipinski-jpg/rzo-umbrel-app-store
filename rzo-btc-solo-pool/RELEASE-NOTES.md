@@ -1,3 +1,22 @@
+RZO Bitcoin Solo Pool 1.3.0 – Sovereign AP10
+
+- Native, event-driven Bitcoin Core 32.x Mining IPC; no periodic template rebuild.
+- Fee improvement threshold: 20,000 sats, five-second minimum fee-update interval. New chain tips trigger jobs immediately.
+- Independent block candidate archive and bounded recovery upon native IPC submission uncertainty.
+- Native IPC liveness watchdog stops the pool on a silent Core stall; normal idle does not trigger new work.
+- Bounded public SV1 and SV2 miner send queues; sustained socket stalls disconnect only the affected miner.
+- Existing SV1/SV2 ports, individual payout, Noise authority, persistent data paths, WebUI and widget code retained.
+- Exact AP10 executable passed 22 selected Rust regression tests, full isolated Regtest payout, restart, recovery and peer fault tests.
+- Package smoke test passed with unchanged WebUI/widget, a fresh Regtest install, and a copied 1.2.6 state preserving accounting and Noise authority.
+- Extended graceful-stop allowance for pending block recovery; normal stops do not wait the full grace period.
+- No claim of a Mainnet block find or public block-relay verification.
+
+
+Verified runtime: `ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:220a63becbc594e9a43c15261cc04c8d0669a61f6812df3aada360cad6914864`.
+Executable SHA256: `95e1126550ec92ed3e34f12227d4e288b9852e73b141241c094903c70e04e111`.
+
+---
+
 RZO Bitcoin Solo Pool 1.2.0 – Hybrid IPC / SRI
 
 - Integrated local SRI translator on 42069; direct SV1 on 42068; native SV2 on 42079.

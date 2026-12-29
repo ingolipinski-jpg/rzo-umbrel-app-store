@@ -1,4 +1,4 @@
-# RZO 1.2.5: exact Regtest-validated and locally Mainnet-started AP4 image.
+# RZO 1.3.0: exact Regtest-validated AP10 mining executable.
 services:
   app_proxy:
     environment:
@@ -7,7 +7,7 @@ services:
       PROXY_AUTH_ADD: "false"
     container_name: rzo-btc-solo-pool_app_proxy_1
   init-state:
-    image: &runtime ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:17a703b0f42945c536ac01cf5e8de82912e0207f29501dfece0eaeed9c79dad4
+    image: &runtime ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:220a63becbc594e9a43c15261cc04c8d0669a61f6812df3aada360cad6914864
     restart: "no"
     user: "0:0"
     read_only: true
@@ -84,7 +84,7 @@ services:
     user: "1000:1000"
     init: true
     restart: unless-stopped
-    stop_grace_period: 45s
+    stop_grace_period: 360s # permit pending candidate recovery (300s) and role shutdown
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -111,8 +111,8 @@ services:
     command:
       - |
         import base64, hashlib, json, os, pathlib, time, urllib.request
-        expected = "5fa797bd56fbe0f3f15463efb9e378f7e40f8eefb752d189f98387eb9a4a414b"
-        assert hashlib.sha256(pathlib.Path("/usr/local/bin/para").read_bytes()).hexdigest() == expected, "Unexpected AP4 binary"
+        expected = "95e1126550ec92ed3e34f12227d4e288b9852e73b141241c094903c70e04e111"
+        assert hashlib.sha256(pathlib.Path("/usr/local/bin/para").read_bytes()).hexdigest() == expected, "Unexpected AP10 binary"
         assert not os.access("/core-ro", os.W_OK), "Core mount must be read-only"
         assert os.access("/data/ipc", os.W_OK), "Solution archive must be writable"
         auth = "Basic " + base64.b64encode(pathlib.Path("/secrets/rpc-cookie").read_bytes().strip()).decode()
@@ -158,7 +158,7 @@ services:
             "--sri-extranonce2-size", "8",
             "--sri-min-hashrate", "1160000000000",
             "--sri-shares-per-minute", "6",
-            "--fee-threshold", "1000", "--fee-min-interval", "5",
+            "--fee-threshold", "20000", "--fee-min-interval", "5",
             "--miner-signature", "RZO_SOLO",
             "--http-api-token", secret("api-token"),
             "--http-admin-token", secret("admin-token"),

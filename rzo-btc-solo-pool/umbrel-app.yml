@@ -3,28 +3,20 @@ id: rzo-btc-solo-pool
 category: bitcoin
 name: RZO Bitcoin Solo Pool
 icon: "https://raw.githubusercontent.com/ingolipinski-jpg/rzo-umbrel-app-store/main/rzo-btc-solo-pool/icon.png?v=2"
-version: "1.2.6"
+version: "1.3.0"
 releaseNotes: |-
-  RZO Bitcoin Solo Pool 1.2.6 – WebUI & Widget Fix
+  RZO Bitcoin Solo Pool 1.3.0 – Sovereign AP10
 
-  - Restore direct WebUI access for configured public dashboards.
-  - Include the refresh interval in the live widget response for Umbrel compatibility.
-  - The pinned Sovereign mining runtime, mining settings, and data paths remain unchanged.
-
-  Previous 1.2.5 Sovereign release:
-
-  - New single-process mining core based on the verified RZO baseline and integrated SRI Sovereign libraries.
-  - SV1 (42069) with 8-byte extranonce2; native SV2 (42079), including Standard and Extended channels.
-  - Individual miner payout addresses; no pool fee or default reward address.
-  - Native Bitcoin Core 32.x Mining IPC only: event-driven templates, no periodic template timer, no legacy RPC mining fallback.
-  - Persistent miner statistics, block candidate records, Noise authority key, RZO latency measurements, and RZO WebUI 3.3.4-sovereign.
-  - The Umbrel dashboard and app widget are included.
-  - The prior direct SV1 port 42068 is removed. Use 42069 instead.
-  - Fresh Sovereign state is separate from previous Hybrid data; old state is not automatically migrated or deleted.
-  - Initial fee improvement threshold: 1,000 sats; five-second minimum spacing for fee-triggered updates, not a template timer. Changes require restart configuration.
-  - Four valid Regtest blocks accepted by Bitcoin Core 32.1.0, with individual payout addresses verified; native IPC, SV1, SV2 Standard/Extended, event-driven templates, latency and persistence exercised.
-  - Fujitsu Mainnet local RC startup confirmed native IPC, synced Core, saved statistics and reachable WebUI. No Mainnet block has been found or its public relay observed.
-  - Requires synced Bitcoin Core 32.x with Mining IPC enabled. Only install/update on the intended machine. Does not support legacy mining settings.
+  - Native, event-driven Bitcoin Core 32.x Mining IPC; no periodic template rebuild.
+  - Fee improvement threshold: 20,000 sats, five-second minimum fee-update interval. New chain tips trigger jobs immediately.
+  - Independent block candidate archive and bounded recovery upon native IPC submission uncertainty.
+  - Native IPC liveness watchdog stops the pool on a silent Core stall; normal idle does not trigger new work.
+  - Bounded public SV1 and SV2 miner send queues; sustained socket stalls disconnect only the affected miner.
+  - Existing SV1/SV2 ports, individual payout, Noise authority, persistent data paths, WebUI and widget code retained.
+  - Exact AP10 executable passed 22 selected Rust regression tests, full isolated Regtest payout, restart, recovery and peer fault tests.
+  - Package smoke test passed with unchanged WebUI/widget, a fresh Regtest install, and a copied 1.2.6 state preserving accounting and Noise authority.
+  - Extended graceful-stop allowance for pending block recovery; normal stops do not wait the full grace period.
+  - No claim of a Mainnet block find or public block-relay verification.
 dependencies:
   - bitcoin
 tagline: RZO Bitcoin Sovereign Solo Mining Pool
