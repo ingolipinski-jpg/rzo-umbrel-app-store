@@ -1,0 +1,34 @@
+name: Build and verify RZO WebUI 1.3.1 candidate
+on:
+  push:
+    branches: [rzo/webui-device-watcher-1.3.1]
+    paths:
+      - 'rzo-btc-solo-pool/runtime-webui/**'
+      - '.github/workflows/rzo-webui-131.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Build pinned AP10 WebUI overlay and run tests
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          image="ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime:webui-1.3.1-${GITHUB_SHA}"
+          docker build --platform linux/amd64 --tag "$image" rzo-btc-solo-pool/runtime-webui
+          docker run --rm --network none --read-only --cap-drop ALL --user 1000:1000 --entrypoint python3 "$image" -B -c 'import hashlib,pathlib; p=pathlib.Path("/opt/rzo/webui/server.py"); s=p.read_bytes(); assert b"RZO-SRI-DEVICE-WATCHER" in s; compile(s,str(p),"exec"); q=pathlib.Path("/opt/rzo/sri-device-watcher.py"); compile(q.read_bytes(),str(q),"exec"); assert hashlib.sha256(pathlib.Path("/usr/local/bin/para").read_bytes()).hexdigest()=="95e1126550ec92ed3e34f12227d4e288b9852e73b141241c094903c70e04e111"; print("PASS: verified WebUI overlay and unchanged AP10 executable")'
+      - name: Publish candidate only, never overwrite AP10 tags
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          image="ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime:webui-1.3.1-${GITHUB_SHA}"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$image"
+          docker image inspect "$image" --format '{{range .RepoDigests}}{{println .}}{{end}}'
+          docker logout ghcr.io
