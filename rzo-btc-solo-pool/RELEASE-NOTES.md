@@ -1,3 +1,16 @@
+RZO Bitcoin Solo Pool 1.3.2 – Sovereign AP10 WebUI Hashrate
+
+- Live 5-minute, current 1-minute and chart-current values draw from the same pool status snapshot, refreshed every five seconds. Each time window remains explicitly labeled.
+- Percentage trend uses a real server sample approximately one minute earlier, with its precise elapsed time shown. Sparkline is timestamp-based and contains server samples only.
+- Main hash history retains real zeros, shows breaks for unavailable data, reports measured coverage, last sample time and time-weighted average of covered intervals. The live chart-current value is synchronized with the 5-minute card. A missing statistic is not treated as zero.
+- Share-based effective hashrate is an estimate, not the physical ASIC clock. The existing 30-second collection interval and history retention are unchanged.
+- Includes the 1.3.1 device watcher; local trusted miner allowlist remains persistent. No changes to the mining executable, pool, init-state, widget image, or Bitcoin Core IPC.
+- Seven automated regression tests, image checks and headless browser acceptance passed. Isolated live canary and local production WebUI checks passed; all three 5-minute displays were synchronized in Chrome across successive refreshes, and pool, Core and widget container identities remained unchanged.
+
+WebUI image: `ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:4119324c7d87875823ab17741d60c567bdc9174951540d7af2189b20daddc1b0`.
+
+---
+
 RZO Bitcoin Solo Pool 1.3.1 – Sovereign AP10 WebUI Device-Watcher
 
 - Connected Miners reads active SRI connection identities and session statistics directly.

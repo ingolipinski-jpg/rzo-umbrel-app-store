@@ -3,15 +3,15 @@ id: rzo-btc-solo-pool
 category: bitcoin
 name: RZO Bitcoin Solo Pool
 icon: "https://raw.githubusercontent.com/ingolipinski-jpg/rzo-umbrel-app-store/main/rzo-btc-solo-pool/icon.png?v=2"
-version: "1.3.1"
+version: "1.3.2"
 releaseNotes: |-
-  RZO Bitcoin Solo Pool 1.3.1 – Sovereign AP10 WebUI Device-Watcher
+  RZO Bitcoin Solo Pool 1.3.2 – Sovereign AP10 WebUI Hashrate
 
-  - Connected Miners uses active SRI sessions and read-only hardware detection for explicitly configured local miner IPs.
-  - Unverified or ambiguous devices retain the worker-name fallback; no subnet scanning or packet capture.
-  - Configure the persistent local allowlist as documented in runtime-webui/README.md. No device addresses are published.
-  - WebUI-only image update: AP10 mining executable, pool configuration, Core IPC, data paths and widget image are unchanged.
-  - Eight automated tests and an isolated live canary passed (4/4 devices, zero fallbacks).
+  - Synchronized 5-minute and 1-minute effective hashrate values using the same pool snapshot, refreshed every five seconds.
+  - Real time-based percentage trend and 30-second server history: true zero values, visible gaps, time-weighted average and coverage.
+  - Missing or incomplete statistics are shown as unavailable, not zero.
+  - Persistent SRI Device-Watcher from 1.3.1 retained. Mining executable, pool configuration, Core IPC, data paths and widget image are unchanged.
+  - Seven automated regression tests and headless browser acceptance passed. Isolated live canary and local production WebUI checks passed; all three 5-minute displays were synchronized in Chrome across successive refreshes, and pool, Core and widget container identities remained unchanged.
 dependencies:
   - bitcoin
 tagline: RZO Bitcoin Sovereign Solo Mining Pool

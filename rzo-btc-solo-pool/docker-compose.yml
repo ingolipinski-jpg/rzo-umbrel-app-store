@@ -175,7 +175,7 @@ services:
       driver: json-file
       options: {max-size: "32m", max-file: "4"}
   webui:
-    image: ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:b19d7c21a6767049b7d842a76d5c785089e376f152c88e7b6dfd3b2c111f07ce
+    image: ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:4119324c7d87875823ab17741d60c567bdc9174951540d7af2189b20daddc1b0
     user: "1000:1000"
     init: true
     restart: unless-stopped
