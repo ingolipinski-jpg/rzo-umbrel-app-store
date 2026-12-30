@@ -175,7 +175,7 @@ services:
       driver: json-file
       options: {max-size: "32m", max-file: "4"}
   webui:
-    image: *runtime
+    image: ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:b19d7c21a6767049b7d842a76d5c785089e376f152c88e7b6dfd3b2c111f07ce
     user: "1000:1000"
     init: true
     restart: unless-stopped

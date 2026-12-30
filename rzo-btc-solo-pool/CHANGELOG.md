@@ -1,3 +1,15 @@
+RZO Bitcoin Solo Pool 1.3.1 – Sovereign AP10 WebUI Device-Watcher
+
+- Connected Miners reads active SRI connection identities and session statistics directly.
+- Opt-in read-only hardware detection for individually configured local IPv4 miners; ambiguous/unavailable devices retain the worker-name fallback. No packet capture or subnet scanning.
+- The persistent allowlist is configured locally, never published. See runtime-webui/README.md for setup.
+- WebUI-only image change. The exact AP10 mining executable, pool/init/widget image digests, mining settings, data paths, and Bitcoin Core integration remain unchanged.
+- Eight regression tests and an isolated live canary passed; the candidate recognized all four active devices, with zero fallbacks. Production pool and WebUI were not restarted by the canary.
+
+WebUI image: `ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:b19d7c21a6767049b7d842a76d5c785089e376f152c88e7b6dfd3b2c111f07ce`.
+
+---
+
 RZO Bitcoin Solo Pool 1.3.0 – Sovereign AP10
 
 - Native, event-driven Bitcoin Core 32.x Mining IPC; no periodic template rebuild.
