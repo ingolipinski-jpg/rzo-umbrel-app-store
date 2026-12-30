@@ -1,0 +1,48 @@
+name: Build and verify RZO WebUI 1.3.2 candidate
+on:
+  push:
+    branches: [rzo/webui-hashrate-1.3.2]
+    paths:
+      - 'rzo-btc-solo-pool/runtime-hashrate/**'
+      - '.github/workflows/rzo-webui-132.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Node math and shared snapshot tests
+        working-directory: rzo-btc-solo-pool/runtime-hashrate
+        run: node --test test_hashrate.cjs
+      - name: Build exact WebUI-only patch and verify unchanged mining binary
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          image="ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime:webui-1.3.2-${GITHUB_SHA}"
+          docker build --platform linux/amd64 --tag "$image" rzo-btc-solo-pool/runtime-hashrate
+          docker run --rm --network none --read-only --cap-drop ALL --user 1000:1000 --entrypoint python3 "$image" -B -c 'import hashlib,pathlib; assert hashlib.sha256(pathlib.Path("/usr/local/bin/para").read_bytes()).hexdigest()=="95e1126550ec92ed3e34f12227d4e288b9852e73b141241c094903c70e04e111"; assert b"RZO-SRI-DEVICE-WATCHER" in pathlib.Path("/opt/rzo/webui/server.py").read_bytes(); print("PASS: unchanged AP10 executable and device-watcher")'
+          c="$(docker create "$image")"
+          trap 'docker rm "$c" >/dev/null' EXIT
+          mkdir -p /tmp/rzo-webui-132
+          for name in api.js v2.js hashrate.js; do docker cp "$c:/opt/rzo/webui/js/$name" /tmp/rzo-webui-132/; node --check "/tmp/rzo-webui-132/$name"; done
+          for name in index.html miner.html sw.js; do docker cp "$c:/opt/rzo/webui/$name" /tmp/rzo-webui-132/; done
+      - name: Install isolated browser test dependency
+        run: |
+          python3 -m pip install playwright==1.51.0
+          python3 -m playwright install --with-deps chromium
+      - name: Validate actual image assets in headless browser
+        run: python3 rzo-btc-solo-pool/runtime-hashrate/test_browser.py /tmp/rzo-webui-132
+      - name: Publish commit-specific candidate only
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          image="ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime:webui-1.3.2-${GITHUB_SHA}"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$image"
+          docker image inspect "$image" --format '{{range .RepoDigests}}{{println .}}{{end}}'
+          docker logout ghcr.io
