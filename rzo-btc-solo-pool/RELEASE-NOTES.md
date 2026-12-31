@@ -1,3 +1,13 @@
+RZO 1.3.3 AP11 – isolated acceptance passed
+runtime image: ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:3f573d15bd35f856532777fae42562e0558b2d0b9e3d33983403b211b0a4f1b1
+WebUI image: ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:114f4ddcdc1001e6f4cbcecd8635b6694db8e0e0bb7ebc304b5d6470a5753705
+para SHA-256: a0c215254ba20c67cdfb54c47e2c389ac28d9dea0f341f4be1e8d06a09738709
+WebUI server SHA-256: 98bccc9b2cb00cc2324d0b50e72a22afa2cfd9f5484115fc16e1263f1c5b32bd
+WebUI module SHA-256: 2975884ad7fd887f2da56abe33f54ad9adb9835dcafd87922f0a61475c2b9c0a
+Local digest-pinned image file hashes were verified. Verified: four Regtest blocks with individual payout, 96 job deliveries, block recovery and IPC watchdog; 24 Rust, 12 WebUI and 10 packaging tests passed. No production changes performed. SV1 acknowledgements now reflect the final JDC decision; redundant intermediate validation removed. Persisted reject reasons, queue/latency diagnostics, shared WebUI snapshots and SQLite hashrate history, one widget endpoint; minimal Umbrel distribution.
+
+---
+
 RZO Bitcoin Solo Pool 1.3.2 – Sovereign AP10 WebUI Hashrate
 
 - Live 5-minute, current 1-minute and chart-current values draw from the same pool status snapshot, refreshed every five seconds. Each time window remains explicitly labeled.

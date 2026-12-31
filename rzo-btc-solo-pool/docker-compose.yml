@@ -1,4 +1,4 @@
-# RZO 1.3.0: exact Regtest-validated AP10 mining executable.
+# RZO AP11 candidate: exact binary and WebUI overlay pinned.
 services:
   app_proxy:
     environment:
@@ -7,7 +7,7 @@ services:
       PROXY_AUTH_ADD: "false"
     container_name: rzo-btc-solo-pool_app_proxy_1
   init-state:
-    image: &runtime ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:220a63becbc594e9a43c15261cc04c8d0669a61f6812df3aada360cad6914864
+    image: &runtime ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:3f573d15bd35f856532777fae42562e0558b2d0b9e3d33983403b211b0a4f1b1
     restart: "no"
     user: "0:0"
     read_only: true
@@ -111,8 +111,8 @@ services:
     command:
       - |
         import base64, hashlib, json, os, pathlib, time, urllib.request
-        expected = "95e1126550ec92ed3e34f12227d4e288b9852e73b141241c094903c70e04e111"
-        assert hashlib.sha256(pathlib.Path("/usr/local/bin/para").read_bytes()).hexdigest() == expected, "Unexpected AP10 binary"
+        expected = "a0c215254ba20c67cdfb54c47e2c389ac28d9dea0f341f4be1e8d06a09738709"
+        if hashlib.sha256(pathlib.Path("/usr/local/bin/para").read_bytes()).hexdigest() != expected: raise SystemExit("Unexpected AP11 binary")
         assert not os.access("/core-ro", os.W_OK), "Core mount must be read-only"
         assert os.access("/data/ipc", os.W_OK), "Solution archive must be writable"
         auth = "Basic " + base64.b64encode(pathlib.Path("/secrets/rpc-cookie").read_bytes().strip()).decode()
@@ -175,7 +175,7 @@ services:
       driver: json-file
       options: {max-size: "32m", max-file: "4"}
   webui:
-    image: ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:4119324c7d87875823ab17741d60c567bdc9174951540d7af2189b20daddc1b0
+    image: ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:114f4ddcdc1001e6f4cbcecd8635b6694db8e0e0bb7ebc304b5d6470a5753705
     user: "1000:1000"
     init: true
     restart: unless-stopped
@@ -204,7 +204,11 @@ services:
     entrypoint: [python3, -B, -u, -c]
     command:
       - |
-        import os, pathlib, sys
+        import hashlib, os, pathlib, sys
+        expected_server = "98bccc9b2cb00cc2324d0b50e72a22afa2cfd9f5484115fc16e1263f1c5b32bd"
+        expected_module = "2975884ad7fd887f2da56abe33f54ad9adb9835dcafd87922f0a61475c2b9c0a"
+        if hashlib.sha256(pathlib.Path("/opt/rzo/webui/server.py").read_bytes()).hexdigest() != expected_server: raise SystemExit("Unexpected AP11 WebUI server")
+        if hashlib.sha256(pathlib.Path("/opt/rzo/rzo-webui-runtime.py").read_bytes()).hexdigest() != expected_module: raise SystemExit("Unexpected AP11 WebUI runtime")
         os.umask(0o077)
         token = pathlib.Path("/secrets/admin-token").read_text().strip()
         if not token:
@@ -226,7 +230,7 @@ services:
     entrypoint: [python3, -B, -c]
     command:
       - |
-        import json, math, urllib.request
+        import json, urllib.request
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         base = "http://rzo-btc-solo-pool_webui_1:2020"
         def get(path):
@@ -239,22 +243,9 @@ services:
                     if self.path != "/api/widget/stats":
                         code, data = 404, {"error":"not found"}
                     else:
-                        status = get("/api/pool/status")
-                        live = get("/api/pool/live-counts")
-                        if status.get("statistics_complete") is not True:
-                            raise ValueError("Incomplete statistics")
-                        rate = float(status["downstream"]["stats"]["hashrate_5m"])
-                        if not math.isfinite(rate) or rate < 0:
-                            raise ValueError("Invalid hashrate")
-                        unit = "TH/s"
-                        display = rate / 1e12
-                        if rate < 1e12:
-                            unit, display = "GH/s", rate / 1e9
-                        data = {"type":"four-stats","refresh":"5s","link":"","items":[
-                            {"title":"Hashrate","text":f"{display:.2f}","subtext":unit},
-                            {"title":"Users","text":str(live["active_users"]),"subtext":"active"},
-                            {"title":"Workers","text":str(live["active_workers"]),"subtext":"active"},
-                            {"title":"Blocks","text":str(status["block_count"]),"subtext":"found"}]}
+                        data = get("/api/widget/stats")
+                        if data.get("type") != "four-stats" or not isinstance(data.get("items"), list) or len(data["items"]) != 4:
+                            raise ValueError("Invalid widget response")
                 except Exception:
                     code, data = 503, {"error":"statistics unavailable"}
                 payload = json.dumps(data).encode()

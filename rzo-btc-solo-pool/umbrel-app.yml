@@ -3,15 +3,14 @@ id: rzo-btc-solo-pool
 category: bitcoin
 name: RZO Bitcoin Solo Pool
 icon: "https://raw.githubusercontent.com/ingolipinski-jpg/rzo-umbrel-app-store/main/rzo-btc-solo-pool/icon.png?v=2"
-version: "1.3.2"
+version: "1.3.3"
 releaseNotes: |-
-  RZO Bitcoin Solo Pool 1.3.2 – Sovereign AP10 WebUI Hashrate
+  RZO Bitcoin Solo Pool 1.3.3 – Sovereign AP11
 
-  - Synchronized 5-minute and 1-minute effective hashrate values using the same pool snapshot, refreshed every five seconds.
-  - Real time-based percentage trend and 30-second server history: true zero values, visible gaps, time-weighted average and coverage.
-  - Missing or incomplete statistics are shown as unavailable, not zero.
-  - Persistent SRI Device-Watcher from 1.3.1 retained. Mining executable, pool configuration, Core IPC, data paths and widget image are unchanged.
-  - Seven automated regression tests and headless browser acceptance passed. Isolated live canary and local production WebUI checks passed; all three 5-minute displays were synchronized in Chrome across successive refreshes, and pool, Core and widget container identities remained unchanged.
+  - Single integrated RZO SV1/SV2 mining core and native Bitcoin Core Mining IPC.
+  - Separately pinned mining and WebUI images with exact startup file hashes.
+  - Minimal Umbrel deployment package; persistent data, ports, credentials and Core read-only mount retained.
+  - Verified isolated Regtest: four valid blocks, 24 Rust tests, 12 WebUI tests, 10 packaging tests, recovery and both image builds passed. No Mainnet performance claim.
 dependencies:
   - bitcoin
 tagline: RZO Bitcoin Sovereign Solo Mining Pool
