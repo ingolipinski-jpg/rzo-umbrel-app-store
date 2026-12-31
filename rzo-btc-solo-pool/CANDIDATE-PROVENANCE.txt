@@ -1,7 +1,8 @@
-RZO 1.3.3 AP11 – isolated acceptance passed
-runtime image: ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:3f573d15bd35f856532777fae42562e0558b2d0b9e3d33983403b211b0a4f1b1
-WebUI image: ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:114f4ddcdc1001e6f4cbcecd8635b6694db8e0e0bb7ebc304b5d6470a5753705
-para SHA-256: a0c215254ba20c67cdfb54c47e2c389ac28d9dea0f341f4be1e8d06a09738709
+RZO 1.3.4 AP12 – isolated acceptance passed
+runtime image: ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:b6a7596860ee7a185662674f713f717cf1dea198589aa1e4b8b705da28faa4a9
+WebUI image (unchanged AP11): ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:114f4ddcdc1001e6f4cbcecd8635b6694db8e0e0bb7ebc304b5d6470a5753705
+para SHA-256: 1edea1cea5ada9fb99f6ddd511e4a042560a2dc4cfdab28a130c429dc3c9c997
+Runtime image ID: sha256:eb10d5afe3388d73e6abef1ff6f671cb70f5d19f6b4265afbdb2fa05beb77f37
 WebUI server SHA-256: 98bccc9b2cb00cc2324d0b50e72a22afa2cfd9f5484115fc16e1263f1c5b32bd
 WebUI module SHA-256: 2975884ad7fd887f2da56abe33f54ad9adb9835dcafd87922f0a61475c2b9c0a
-Local digest-pinned image file hashes were verified. Verified: four Regtest blocks with individual payout, 96 job deliveries, block recovery and IPC watchdog; 24 Rust, 12 WebUI and 10 packaging tests passed. No production changes performed.
+AP11 target mismatch reproduced; AP12 exact-target and ordinary translator compatibility tests passed. Verified four Regtest blocks with individual payout, 96 job deliveries, block recovery and IPC watchdog; 26 Rust regression tests passed. Linux amd64 executable and SHA-256 verified inside the digest-pinned runtime image. No production changes performed; Mainnet behavior remains to be verified.

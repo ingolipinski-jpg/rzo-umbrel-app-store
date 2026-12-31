@@ -3,14 +3,14 @@ id: rzo-btc-solo-pool
 category: bitcoin
 name: RZO Bitcoin Solo Pool
 icon: "https://raw.githubusercontent.com/ingolipinski-jpg/rzo-umbrel-app-store/main/rzo-btc-solo-pool/icon.png?v=2"
-version: "1.3.3"
+version: "1.3.4"
 releaseNotes: |-
-  RZO Bitcoin Solo Pool 1.3.3 – Sovereign AP11
+  RZO Bitcoin Solo Pool 1.3.4 – Sovereign AP12
 
-  - Single integrated RZO SV1/SV2 mining core and native Bitcoin Core Mining IPC.
-  - Separately pinned mining and WebUI images with exact startup file hashes.
-  - Minimal Umbrel deployment package; persistent data, ports, credentials and Core read-only mount retained.
-  - Verified isolated Regtest: four valid blocks, 24 Rust tests, 12 WebUI tests, 10 packaging tests, recovery and both image builds passed. No Mainnet performance claim.
+  - Fix SV1 low-difficulty rejections caused by rounding the JDC share target.
+  - Use the exact JDC target for Sovereign SV1; one JDC VarDiff controller, no duplicate translator adjustment.
+  - Final share acknowledgements, native IPC, direct payouts and existing WebUI retained.
+  - Verified isolated Regtest: reproduced AP11 target mismatch, AP12 regression passed; four valid block payouts, 96 job deliveries, 26 Rust regression tests, recovery, IPC watchdog and runtime image verification passed. Mainnet behavior remains to be verified.
 dependencies:
   - bitcoin
 tagline: RZO Bitcoin Sovereign Solo Mining Pool

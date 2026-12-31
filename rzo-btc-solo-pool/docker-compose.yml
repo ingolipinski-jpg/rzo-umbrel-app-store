@@ -1,4 +1,4 @@
-# RZO AP11 candidate: exact binary and WebUI overlay pinned.
+# RZO AP12: exact mining binary and unchanged AP11 WebUI pinned.
 services:
   app_proxy:
     environment:
@@ -7,7 +7,7 @@ services:
       PROXY_AUTH_ADD: "false"
     container_name: rzo-btc-solo-pool_app_proxy_1
   init-state:
-    image: &runtime ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:3f573d15bd35f856532777fae42562e0558b2d0b9e3d33983403b211b0a4f1b1
+    image: &runtime ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:b6a7596860ee7a185662674f713f717cf1dea198589aa1e4b8b705da28faa4a9
     restart: "no"
     user: "0:0"
     read_only: true
@@ -111,8 +111,8 @@ services:
     command:
       - |
         import base64, hashlib, json, os, pathlib, time, urllib.request
-        expected = "a0c215254ba20c67cdfb54c47e2c389ac28d9dea0f341f4be1e8d06a09738709"
-        if hashlib.sha256(pathlib.Path("/usr/local/bin/para").read_bytes()).hexdigest() != expected: raise SystemExit("Unexpected AP11 binary")
+        expected = "1edea1cea5ada9fb99f6ddd511e4a042560a2dc4cfdab28a130c429dc3c9c997"
+        if hashlib.sha256(pathlib.Path("/usr/local/bin/para").read_bytes()).hexdigest() != expected: raise SystemExit("Unexpected AP12 binary")
         assert not os.access("/core-ro", os.W_OK), "Core mount must be read-only"
         assert os.access("/data/ipc", os.W_OK), "Solution archive must be writable"
         auth = "Basic " + base64.b64encode(pathlib.Path("/secrets/rpc-cookie").read_bytes().strip()).decode()
