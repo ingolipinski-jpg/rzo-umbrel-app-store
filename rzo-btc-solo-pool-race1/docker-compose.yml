@@ -7,7 +7,7 @@ services:
       PROXY_AUTH_ADD: "false"
     container_name: rzo-btc-solo-pool-race1_app_proxy_1
   init-state:
-    image: &runtime ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime:race1-1.4.0-rc2
+    image: &runtime ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime@sha256:538a8dd850014337db5666c808e215f34c1f68050f91f4f52c8a5fbc62d4c9ec
     restart: "no"
     user: "0:0"
     read_only: true
