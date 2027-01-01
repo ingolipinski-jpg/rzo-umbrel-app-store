@@ -1,0 +1,110 @@
+# Staged local candidate only. Do not deploy before container and mainnet gates.
+services:
+  app_proxy:
+    environment:
+      APP_HOST: rzo-btc-solo-pool-race1_webui_1
+      APP_PORT: 2020
+      PROXY_AUTH_ADD: "false"
+    container_name: rzo-btc-solo-pool-race1_app_proxy_1
+  init-state:
+    image: &runtime ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime:race1-1.4.0-rc2
+    restart: "no"
+    user: "0:0"
+    read_only: true
+    network_mode: none
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: [no-new-privileges:true]
+    environment:
+      RPC_USER: "${APP_BITCOIN_RPC_USER:?Bitcoin Core RPC user required}"
+      RPC_PASS: "${APP_BITCOIN_RPC_PASS:?Bitcoin Core RPC password required}"
+    volumes:
+      - ${APP_DATA_DIR}/data/direct054:/state
+    entrypoint: [python3, -B, /opt/rzo/runtime/init.py]
+  pool:
+    image: *runtime
+    user: "1000:1000"
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 60s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:mode=1777"]
+    environment:
+      HOME: /data
+      BTC_NODE_IP: "${APP_BITCOIN_NODE_IP:?Bitcoin Core RPC host required}"
+      BTC_RPC_PORT: "${APP_BITCOIN_RPC_PORT:-8332}"
+      RUST_LOG: info
+    volumes:
+      - ${UMBREL_ROOT}/app-data/bitcoin/data/bitcoin:/core-ro:ro
+      - ${APP_DATA_DIR}/data/direct054/pool:/data
+      - ${APP_DATA_DIR}/data/direct054/pool-secrets:/secrets:ro
+    ports:
+      - "42069:42069"
+      - "42068:42068"
+    networks: [umbrel_main_network]
+    depends_on:
+      init-state:
+        condition: service_completed_successfully
+    container_name: rzo-btc-solo-pool-race1_pool_1
+    entrypoint: [python3, -B, -u, /opt/rzo/runtime/pool.py]
+    healthcheck:
+      test: ["CMD", "python3", "-B", "-c", "import json,pathlib,urllib.request; t=pathlib.Path('/secrets/api-token').read_text().strip(); r=urllib.request.Request('http://127.0.0.1:42070/api/pool/ipc-status',headers={'Authorization':'Bearer '+t}); assert json.load(urllib.request.urlopen(r,timeout=4))['state']=='confirmed'"]
+      interval: 20s
+      timeout: 6s
+      retries: 5
+      start_period: 150s
+    logging: &logs
+      driver: json-file
+      options: {max-size: "32m", max-file: "4"}
+  webui:
+    image: *runtime
+    user: "1000:1000"
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:mode=1777"]
+    environment:
+      HOME: /data
+      RZO_WEBUI_BIND: 0.0.0.0
+      RZO_WEBUI_PORT: "2020"
+      RZO_WEBUI_DATA_DIR: /data
+      RZO_POOL_DATA_DIR: /pool-ro
+      RZO_BACKEND_BASE: http://rzo-btc-solo-pool-race1_pool_1:42070
+      RZO_BACKEND_TOKEN_FILE: /secrets/api-token
+      RZO_STATUS_TOKEN_FILE: /secrets/admin-token
+      RZO_STRATUM_HOST: rzo-btc-solo-pool-race1_pool_1
+      RZO_SV1_PORT: "42069"
+      BITCOIN_HOST: "${APP_BITCOIN_NODE_IP:?Bitcoin Core RPC host required}"
+      BITCOIN_RPC_PORT: "${APP_BITCOIN_RPC_PORT:-8332}"
+    volumes:
+      - ${APP_DATA_DIR}/data/direct054/webui:/data
+      - ${APP_DATA_DIR}/data/direct054/pool:/pool-ro:ro
+      - ${APP_DATA_DIR}/data/direct054/ui-secrets:/secrets:ro
+    networks: [umbrel_main_network]
+    depends_on:
+      init-state:
+        condition: service_completed_successfully
+      pool:
+        condition: service_healthy
+    container_name: rzo-btc-solo-pool-race1_webui_1
+    entrypoint: [python3, -B, -u, /opt/rzo/webui/server.py]
+    logging: *logs
+  widget-server:
+    image: *runtime
+    user: "1000:1000"
+    restart: unless-stopped
+    read_only: true
+    networks: [umbrel_main_network]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on: [webui]
+    container_name: rzo-btc-solo-pool-race1_widget-server_1
+    entrypoint: [python3, -B, -u, /opt/rzo/runtime/widget.py]
+    logging: *logs
+networks:
+  umbrel_main_network:
+    external: true

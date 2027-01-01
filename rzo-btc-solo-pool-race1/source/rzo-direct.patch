@@ -1,0 +1,714 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index ed4ddcd..816022c 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -532,6 +532,17 @@ dependencies = [
+  "serde",
+ ]
+ 
++[[package]]
++name = "bitcoin-capnp-types"
++version = "0.3.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "24d0eb36ad482005123d968a7618fe8aa72e4b95b77ce13527f96f283229e0f7"
++dependencies = [
++ "capnp",
++ "capnp-rpc",
++ "capnpc",
++]
++
+ [[package]]
+ name = "bitcoin-consensus-encoding"
+ version = "1.0.0"
+@@ -757,6 +768,46 @@ dependencies = [
+  "serde_core",
+ ]
+ 
++[[package]]
++name = "capnp"
++version = "0.25.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4777a3bc19b8f8e5fb2d0196c6b5dfcbbcc8b2fe08ae57f873f2f35f15cfc210"
++dependencies = [
++ "embedded-io",
++]
++
++[[package]]
++name = "capnp-futures"
++version = "0.25.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "73b69dfddccc57844f9a90f9d72b44b97c326914851ea94fb7da40ef9cad6e8d"
++dependencies = [
++ "capnp",
++ "futures-channel",
++ "futures-util",
++]
++
++[[package]]
++name = "capnp-rpc"
++version = "0.25.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e3c74c337e87f75f3174ffb3513738ab0acc631c04f64cc33b867c60f84771da"
++dependencies = [
++ "capnp",
++ "capnp-futures",
++ "futures",
++]
++
++[[package]]
++name = "capnpc"
++version = "0.25.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fca02be865c8c5a78bfc24b9819006ab6b59bef238467203928e26459557af93"
++dependencies = [
++ "capnp",
++]
++
+ [[package]]
+ name = "cargo-platform"
+ version = "0.3.3"
+@@ -1341,6 +1392,12 @@ dependencies = [
+  "serde",
+ ]
+ 
++[[package]]
++name = "embedded-io"
++version = "0.7.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9eb1aa714776b75c7e67e1da744b81a129b3ff919c8712b5e1b32252c1f07cc7"
++
+ [[package]]
+ name = "encoding_rs"
+ version = "0.8.35"
+@@ -2646,6 +2703,7 @@ dependencies = [
+  "bdk_wallet",
+  "bip322",
+  "bitcoin",
++ "bitcoin-capnp-types",
+  "bitcoind-async-client",
+  "boilerplate",
+  "byteorder",
+diff --git a/Cargo.toml b/Cargo.toml
+index e9726e4..4a625f9 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -46,6 +46,7 @@ swagger-ui = ["dep:utoipa-swagger-ui"]
+ reload = ["boilerplate/reload"]
+ 
+ [dependencies]
++bitcoin-capnp-types = "=0.3.0"
+ anyhow.workspace = true
+ async-trait = "0.1.89"
+ axum = { version = "0.8.3", features = ["http2", "ws"] }
+@@ -85,7 +86,7 @@ snafu.workspace = true
+ sqlx = { version =  "0.9.0", features = ["postgres", "runtime-tokio"] }
+ stratum = { path = "crates/stratum", version = "0.0.6", features = ["client"] }
+ sysinfo = "0.39.5"
+-tokio-util = { workspace = true, features = ["rt"] }
++tokio-util = { workspace = true, features = ["rt", "compat"] }
+ tokio.workspace = true
+ tower-http = { version = "0.7.0", features = ["fs", "set-header"] }
+ tracing-appender = "0.2.3"
+diff --git a/src/api.rs b/src/api.rs
+index d9ea850..db41f74 100644
+--- a/src/api.rs
++++ b/src/api.rs
+@@ -209,6 +209,8 @@ pub struct SessionDetail {
+     pub username: String,
+     pub enonce1: Extranonce,
+     pub version_mask: Option<Version>,
++    pub connection_uptime_secs: u64,
++    pub session_started_at: u64,
+     pub stats: MiningStats,
+ }
+ 
+@@ -223,6 +225,8 @@ impl SessionDetail {
+             username: session.username().to_string(),
+             enonce1: session.enonce1().clone(),
+             version_mask: session.version_mask(),
++            connection_uptime_secs: now.saturating_duration_since(session.started()).as_secs(),
++            session_started_at: epoch::instant_to_epoch_secs(session.started(), now) as u64,
+             stats: MiningStats::from_snapshot(&stats, now),
+         }
+     }
+diff --git a/src/api/pool.rs b/src/api/pool.rs
+index b96ab18..a966bff 100644
+--- a/src/api/pool.rs
++++ b/src/api/pool.rs
+@@ -1,6 +1,6 @@
+ use {
+     super::*,
+-    crate::http_server::auth::{BearerAuth, NavbarAuth},
++    crate::http_server::auth::{ApiAuth, BearerAuth, NavbarAuth},
+ };
+ 
+ pub(crate) fn router(
+@@ -14,6 +14,8 @@ pub(crate) fn router(
+     axum::Router::new()
+         .route("/", get(home))
+         .route("/api/pool/status", get(status))
++        .route("/api/pool/connections", get(connections))
++        .route("/api/pool/ipc-status", get(ipc_status))
+         .with_state(metatron.clone())
+         .merge(users::routes(users::Service::Pool, metatron))
+         .merge(common_routes())
+@@ -35,3 +37,18 @@ async fn status(State(metatron): State<Arc<Metatron>>) -> Json<PoolStatus> {
+         downstream: DownstreamInfo::from_metatron(&metatron, Instant::now()),
+     })
+ }
++
++async fn ipc_status(_: ApiAuth) -> Json<serde_json::Value> {
++    Json(crate::native_ipc::status())
++}
++
++async fn connections(_: ApiAuth, State(metatron): State<Arc<Metatron>>) -> Json<serde_json::Value> {
++    let now=Instant::now();
++    let sessions: Vec<SessionDetail> = metatron.users().iter()
++        .flat_map(|user|user.sessions())
++        .map(|session|SessionDetail::from_session(&session,now)).collect();
++    let active_workers:HashSet<_>=sessions.iter().map(|s|(&s.address,&s.worker_name)).collect();
++    let active_users:HashSet<_>=sessions.iter().map(|s|&s.address).collect();
++    Json(json!({"session_count":sessions.len(),"active_worker_count":active_workers.len(),
++        "active_user_count":active_users.len(),"sessions":sessions}))
++}
+diff --git a/src/block_template.rs b/src/block_template.rs
+index 888dbe4..fabcbb6 100644
+--- a/src/block_template.rs
++++ b/src/block_template.rs
+@@ -12,6 +12,7 @@ pub struct BlockTemplate {
+     pub coinbaseaux: BTreeMap<String, String>,
+     pub coinbase_value: Amount,
+     pub merkle_branches: Vec<MerkleNode>,
++    pub(crate) native: Option<crate::native_ipc::NativeCoinbase>,
+ }
+ 
+ impl Default for BlockTemplate {
+@@ -27,6 +28,7 @@ impl Default for BlockTemplate {
+             coinbaseaux: BTreeMap::new(),
+             coinbase_value: Amount::from_sat(COIN_VALUE),
+             merkle_branches: Vec::new(),
++            native: None,
+         }
+     }
+ }
+@@ -69,6 +71,7 @@ impl From<GetBlockTemplate> for BlockTemplate {
+             coinbaseaux: raw.coinbaseaux,
+             coinbase_value: raw.coinbase_value,
+             merkle_branches,
++            native: None,
+         }
+     }
+ }
+diff --git a/src/coinbase_builder.rs b/src/coinbase_builder.rs
+index e2fafa7..390eaef 100644
+--- a/src/coinbase_builder.rs
++++ b/src/coinbase_builder.rs
+@@ -88,7 +88,7 @@ impl CoinbaseBuilder {
+             buf.extend_from_slice(&ts.to_le_bytes());
+         }
+ 
+-        buf.extend_from_slice(&[0x7c, 0x70, 0x61, 0x72, 0x61, 0x7c]);
++        buf.extend_from_slice(&[0x7c, 0x52, 0x5a, 0x4f, 0x7c]);
+ 
+         let script_sig = ScriptBuf::from_bytes(buf);
+         let script_sig_size = script_sig.len();
+@@ -186,7 +186,7 @@ mod tests {
+             Amount::from_sat(50 * COIN_VALUE),
+             ScriptBuf::new(),
+         )
+-        .with_pool_sig("|parasite|".into())
++        .with_pool_sig("|RZO|".into())
+         .build()
+         .unwrap();
+ 
+@@ -335,7 +335,7 @@ mod tests {
+ 
+     #[test]
+     fn pool_sig_is_present_when_set() {
+-        let tag = "|parasite|".as_bytes();
++        let tag = "|RZO|".as_bytes();
+         let (tx, _, _) = CoinbaseBuilder::new(
+             address(),
+             "abcd1234".parse().unwrap(),
+@@ -344,7 +344,7 @@ mod tests {
+             Amount::from_sat(50 * COIN_VALUE),
+             ScriptBuf::new(),
+         )
+-        .with_pool_sig("|parasite|".into())
++        .with_pool_sig("|RZO|".into())
+         .build()
+         .unwrap();
+ 
+@@ -497,7 +497,7 @@ mod tests {
+ 
+     #[test]
+     fn pool_sig_resides_after_boundary() {
+-        let tag = "|parasite|";
++        let tag = "|RZO|";
+         let (_tx, c1, c2) = CoinbaseBuilder::new(
+             address(),
+             "abcd1234".parse().unwrap(),
+diff --git a/src/generator.rs b/src/generator.rs
+index 184da5e..4bde16b 100644
+--- a/src/generator.rs
++++ b/src/generator.rs
+@@ -7,6 +7,19 @@ pub(crate) async fn spawn_generator(
+     tasks: &TaskTracker,
+ ) -> Result<watch::Receiver<Arc<BlockTemplate>>> {
+     info!("Spawning generator task");
++    if let Ok(socket) = std::env::var("RZO_IPC_SOCKET") {
++        ensure!(!socket.is_empty(), "RZO_IPC_SOCKET must not be empty");
++        let mut rx = crate::native_ipc::start(socket, cancel.clone()).await?;
++        // Cross-check the initial native chain tip against the independently configured
++        // RPC chain before making any jobs available to miners. No per-share RPC call.
++        for _ in 0..5 {
++            let hash: String = rpc.call_raw("getbestblockhash", &[]).await?;
++            if rx.borrow().previous_block_hash.to_string() == hash { return Ok(rx); }
++            let _ = timeout(Duration::from_secs(1), rx.changed()).await;
++        }
++        cancel.cancel();
++        bail!("native IPC and configured RPC chain tips do not match");
++    }
+ 
+     verify_zmq_hashblock(&rpc, &settings).await?;
+ 
+@@ -131,9 +144,23 @@ async fn verify_zmq_hashblock(rpc: &BitcoindClient, settings: &Settings) -> Resu
+ 
+     let expected = settings.zmq_block_notifications().to_string();
+ 
+-    let has_hashblock = notifications
+-        .iter()
+-        .any(|n| n.notification_type == "pubhashblock" && n.address == expected);
++    let expected_port = expected.rsplit(':').next();
++
++    let has_hashblock = notifications.iter().any(|n| {
++        if n.notification_type != "pubhashblock" {
++            return false;
++        }
++
++        if n.address == expected {
++            return true;
++        }
++
++        let published_port = n.address.rsplit(':').next();
++        let wildcard_bind = n.address.starts_with("tcp://0.0.0.0:")
++            || n.address.starts_with("tcp://[::]:");
++
++        wildcard_bind && published_port == expected_port
++    });
+ 
+     ensure!(
+         has_hashblock,
+diff --git a/src/jobs.rs b/src/jobs.rs
+index bb9502e..b6fcfed 100644
+--- a/src/jobs.rs
++++ b/src/jobs.rs
+@@ -6,6 +6,7 @@ pub(crate) struct Jobs<W: Workbase> {
+     next_id: JobId,
+     seen: LruCache<BlockHash, ()>,
+     valid: HashMap<JobId, Arc<Job<W>>>,
++    order: VecDeque<JobId>,
+ }
+ 
+ impl<W: Workbase> Jobs<W> {
+@@ -13,6 +14,7 @@ impl<W: Workbase> Jobs<W> {
+         Self {
+             next_id: JobId::new(0),
+             valid: HashMap::new(),
++            order: VecDeque::new(),
+             latest: None,
+             seen: LruCache::new(NonZeroUsize::new(LRU_CACHE_SIZE).expect("should be non-zero")),
+         }
+@@ -41,9 +43,15 @@ impl<W: Workbase> Jobs<W> {
+         if clean {
+             self.seen.clear();
+             self.valid.clear();
++            self.order.clear();
+         }
+ 
++        self.order.retain(|id| *id != job.job_id);
++        self.order.push_back(job.job_id);
+         self.valid.insert(job.job_id, job);
++        while self.order.len() > 32 {
++            if let Some(id) = self.order.pop_front() { self.valid.remove(&id); }
++        }
+         clean
+     }
+ 
+@@ -522,4 +530,24 @@ mod tests {
+         check_multiple_jobs_accumulation::<BlockTemplate>();
+         check_multiple_jobs_accumulation::<Notify>();
+     }
++    #[test]
++    fn rzo054_same_height_reorg_cleans_jobs() {
++        let old = BlockTemplate { height: 100, previous_block_hash: BlockHash::from_byte_array([1;32]), ..Default::default() };
++        let next = BlockTemplate { height: 100, previous_block_hash: BlockHash::from_byte_array([2;32]), ..Default::default() };
++        assert!(next.clean_jobs(Some(&old)), "same-height reorg must invalidate old jobs");
++    }
++    #[test]
++    fn rzo054_job_history_is_bounded() {
++        let mut jobs: Jobs<BlockTemplate> = Jobs::new();
++        let mut ids = Vec::new();
++        for _ in 0..65 {
++            let id = jobs.next_id(); ids.push(id);
++            let w = BlockTemplate::workbase_same_group(100, id);
++            jobs.insert(BlockTemplate::create_test_job(&w, id));
++        }
++        assert!(jobs.valid.len() <= 64);
++        assert!(jobs.get(&ids[0]).is_none());
++        assert!(jobs.get(ids.last().unwrap()).is_some());
++    }
++
+ }
+diff --git a/src/lib.rs b/src/lib.rs
+index 4dc758e..5fbb2dc 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -153,6 +153,7 @@ mod epoch;
+ mod event_sink;
+ mod extranonces;
+ mod generator;
++mod native_ipc;
+ pub mod hash;
+ mod http_server;
+ mod job;
+diff --git a/src/metatron/session.rs b/src/metatron/session.rs
+index fe4a769..b0ee79e 100644
+--- a/src/metatron/session.rs
++++ b/src/metatron/session.rs
+@@ -27,6 +27,7 @@ pub(crate) struct Session {
+     workername: String,
+     username: Username,
+     version_mask: Option<Version>,
++    started: Instant,
+     stats: Mutex<Stats>,
+ }
+ 
+@@ -46,10 +47,13 @@ impl Session {
+             workername,
+             username,
+             version_mask,
++            started: Instant::now(),
+             stats: Mutex::new(Stats::new()),
+         }
+     }
+ 
++    pub(crate) fn started(&self) -> Instant { self.started }
++
+     pub(crate) fn id(&self) -> SessionId {
+         self.id
+     }
+diff --git a/src/router.rs b/src/router.rs
+index a838b31..c2b9791 100644
+--- a/src/router.rs
++++ b/src/router.rs
+@@ -896,6 +896,7 @@ mod tests {
+                     bitcoin: BitcoinOptions {
+                         chain: Some(Chain::Regtest),
+                         bitcoin_data_dir: None,
++                        bitcoin_rpc_host: None,
+                         bitcoin_rpc_port: Some(1),
+                         bitcoin_rpc_cookie_file: None,
+                         bitcoin_rpc_username: Some("user".into()),
+@@ -936,6 +937,7 @@ mod tests {
+                     bitcoin: BitcoinOptions {
+                         chain: Some(Chain::Regtest),
+                         bitcoin_data_dir: None,
++                        bitcoin_rpc_host: None,
+                         bitcoin_rpc_port: Some(1),
+                         bitcoin_rpc_cookie_file: None,
+                         bitcoin_rpc_username: Some("user".into()),
+@@ -990,6 +992,7 @@ mod tests {
+             Settings::from_bitcoin_options(BitcoinOptions {
+                 chain: Some(Chain::Regtest),
+                 bitcoin_data_dir: None,
++                bitcoin_rpc_host: None,
+                 bitcoin_rpc_port: Some(1),
+                 bitcoin_rpc_cookie_file: None,
+                 bitcoin_rpc_username: Some("user".into()),
+@@ -1015,6 +1018,7 @@ mod tests {
+                 BitcoinOptions {
+                     chain: Some(Chain::Regtest),
+                     bitcoin_data_dir: None,
++                    bitcoin_rpc_host: None,
+                     bitcoin_rpc_port: Some(1),
+                     bitcoin_rpc_cookie_file: None,
+                     bitcoin_rpc_username: Some("user".into()),
+diff --git a/src/settings.rs b/src/settings.rs
+index 8d46f79..17c7753 100644
+--- a/src/settings.rs
++++ b/src/settings.rs
+@@ -19,6 +19,7 @@ pub(crate) struct Settings {
+     upstream_targets: Vec<UpstreamTarget>,
+     timeout: Duration,
+     bitcoin_data_dir: Option<PathBuf>,
++    bitcoin_rpc_host: String,
+     bitcoin_rpc_port: u16,
+     bitcoin_rpc_cookie_file: Option<PathBuf>,
+     bitcoin_rpc_username: Option<String>,
+@@ -67,6 +68,7 @@ impl Default for Settings {
+             upstream_targets: Vec::new(),
+             timeout: Duration::from_secs(30),
+             bitcoin_data_dir: None,
++            bitcoin_rpc_host: "127.0.0.1".into(),
+             bitcoin_rpc_port: Chain::default().default_rpc_port(),
+             bitcoin_rpc_cookie_file: None,
+             bitcoin_rpc_username: None,
+@@ -188,6 +190,7 @@ impl Settings {
+         let BitcoinOptions {
+             chain,
+             bitcoin_data_dir,
++            bitcoin_rpc_host,
+             bitcoin_rpc_port,
+             bitcoin_rpc_cookie_file,
+             bitcoin_rpc_username,
+@@ -198,6 +201,7 @@ impl Settings {
+ 
+         Self {
+             bitcoin_data_dir,
++            bitcoin_rpc_host: bitcoin_rpc_host.unwrap_or_else(|| "127.0.0.1".into()),
+             bitcoin_rpc_port: bitcoin_rpc_port.unwrap_or_else(|| chain.default_rpc_port()),
+             bitcoin_rpc_cookie_file,
+             bitcoin_rpc_username,
+@@ -295,7 +299,11 @@ impl Settings {
+     }
+ 
+     pub(crate) fn bitcoin_rpc_url(&self) -> String {
+-        format!("127.0.0.1:{}/", self.bitcoin_rpc_port)
++        let host = match self.bitcoin_rpc_host.parse::<IpAddr>() {
++            Ok(IpAddr::V6(ip)) => format!("[{ip}]"),
++            _ => self.bitcoin_rpc_host.clone(),
++        };
++        format!("{host}:{}/", self.bitcoin_rpc_port)
+     }
+ 
+     pub(crate) fn bitcoin_credentials(&self) -> Result<Auth> {
+@@ -426,6 +434,12 @@ impl Settings {
+ 
+     fn validate(&self) -> Result<()> {
+         self.validate_bitcoin_rpc_credentials()?;
++        let host = &self.bitcoin_rpc_host;
++        ensure!(host.parse::<IpAddr>().is_ok() || (host.len() <= 253 && host.split('.').all(|label|
++            !label.is_empty() && label.len() <= 63 && label.as_bytes()[0].is_ascii_alphanumeric()
++            && label.as_bytes()[label.len()-1].is_ascii_alphanumeric()
++            && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))),
++            "invalid Bitcoin RPC host");
+ 
+         ensure!(!self.timeout.is_zero(), "timeout must be greater than 0");
+         ensure!(
+@@ -861,6 +875,23 @@ mod tests {
+         assert_eq!(settings.bitcoin_rpc_port, settings.chain.default_rpc_port());
+     }
+ 
++    #[test]
++    fn rzo_direct_rpc_host_is_configurable() {
++        let options = parse_pool_options("para pool --bitcoin-rpc-host bitcoin_app_1 --bitcoin-rpc-port 8332");
++        let settings = Settings::from_pool_options(options).unwrap();
++        assert_eq!(settings.bitcoin_rpc_url(), "bitcoin_app_1:8332/");
++        let options = parse_pool_options("para pool --bitcoin-rpc-host 192.0.2.42");
++        assert_eq!(Settings::from_pool_options(options).unwrap().bitcoin_rpc_url(), "192.0.2.42:8332/");
++    }
++
++    #[test]
++    fn rzo_direct_rpc_host_rejects_url_syntax() {
++        for host in ["https://other", "user@other", "other/path", "other:1234", "-other"] {
++            let options = parse_pool_options(&format!("para pool --bitcoin-rpc-host={host}"));
++            assert!(Settings::from_pool_options(options).is_err(), "accepted invalid host {host}");
++        }
++    }
++
+     #[test]
+     fn pool_explicit_bitcoin_rpc_port_wins() {
+         let options = parse_pool_options("para pool --chain regtest --bitcoin-rpc-port 4242");
+diff --git a/src/settings/bitcoin_options.rs b/src/settings/bitcoin_options.rs
+index c23bd0f..b297496 100644
+--- a/src/settings/bitcoin_options.rs
++++ b/src/settings/bitcoin_options.rs
+@@ -8,6 +8,9 @@ pub(crate) struct BitcoinOptions {
+     #[arg(long, help = "Load Bitcoin Core data dir from <BITCOIN_DATA_DIR>.")]
+     pub(crate) bitcoin_data_dir: Option<PathBuf>,
+ 
++    #[arg(long, help = "Connect directly to Bitcoin Core RPC host (default: 127.0.0.1).")]
++    pub(crate) bitcoin_rpc_host: Option<String>,
++
+     #[arg(long, help = "Connect to Bitcoin Core RPC at <BITCOIN_RPC_PORT>.")]
+     pub(crate) bitcoin_rpc_port: Option<u16>,
+ 
+diff --git a/src/stratifier.rs b/src/stratifier.rs
+index 3bd87a4..eb9c4c3 100644
+--- a/src/stratifier.rs
++++ b/src/stratifier.rs
+@@ -164,6 +164,16 @@ impl<W: Workbase> Stratifier<W> {
+ 
+                             let consequence = self.authorize(id, authorize, subscription).await?;
+ 
++                            // Direct solo mining: an authenticated TCP session exists before
++                            // the first submitted share. Register once, then retire on Drop.
++                            // Preserve the legacy proxy/router placement semantics.
++                            if self.upstream.is_none() && self.order.is_none()
++                                && let State::Authorized(auth) = &self.state
++                            {
++                                let session = self.metatron.new_session(auth.clone(), self.allocator.order_id());
++                                self.state = State::Working(session);
++                            }
++
+                             if self.handle_protocol_consequence(consequence).await {
+                                 break;
+                             }
+@@ -973,31 +983,49 @@ impl<W: Workbase> Stratifier<W> {
+         if let Ok(blockhash) = header.validate_pow(Target::from_compact(bits)) {
+             info!("Block with hash {blockhash} meets network difficulty");
+ 
+-            self.metatron.record_block(blockhash);
+-
+             match job.workbase.build_block(&job, &submit, header) {
+                 Ok(block) => {
+                     info!("Submitting potential block solve");
+ 
+-                    let block_hex = encode::serialize_hex(&block);
+-                    let bitcoin_client = self.settings.bitcoin_rpc_client().await?;
+-
+-                    let success = match bitcoin_client
+-                        .call_raw::<String>("submitblock", &[json!(block_hex)])
+-                        .await
+-                    {
+-                        Ok(msg) => {
+-                            info!("submitblock returned: {msg}");
+-                            false
+-                        }
+-                        Err(e) if e.to_string().contains("Empty data received") => true,
+-                        Err(e) => {
+-                            error!("Failed to submit block: {e}");
+-                            false
++                    use crate::native_ipc::SubmitOutcome;
++                    let outcome = match job.workbase.native_template_id() {
++                        Some(id) => crate::native_ipc::submit(id, block.clone()).await,
++                        None => SubmitOutcome::Unavailable("RPC template".into()),
++                    };
++                    let success = match outcome {
++                        SubmitOutcome::Accepted => true,
++                        SubmitOutcome::Rejected(reason) => { error!("Core IPC rejected block: {reason}"); false },
++                        outcome => {
++                            // Only touch RPC when native confirmation is unavailable or duplicate.
++                            // A failed RPC connection must never prevent attempting native submission.
++                            let rpc = timeout(Duration::from_secs(3),self.settings.bitcoin_rpc_client()).await;
++                            if let Ok(Ok(client))=rpc {
++                                let confirm = || async {
++                                    let h = timeout(Duration::from_secs(3),client.call_raw::<serde_json::Value>("getblockheader", &[json!(blockhash.to_string()), json!(true)])).await;
++                                    h.ok().and_then(|r|r.ok()).is_some_and(|v| v.get("hash").and_then(|v|v.as_str())==Some(blockhash.to_string().as_str()) &&
++                                        v.get("confirmations").and_then(|v|v.as_i64()).is_some_and(|n|n>0))
++                                };
++                                match outcome {
++                                    SubmitOutcome::Duplicate => confirm().await,
++                                    SubmitOutcome::Unavailable(reason) => {
++                                        warn!("Native submission unavailable: {reason}; checking exact candidate before RPC fallback");
++                                        if confirm().await { true } else {
++                                            let result=timeout(Duration::from_secs(8),client.call_raw::<Option<String>>("submitblock",&[json!(encode::serialize_hex(&block))])).await;
++                                            match result {
++                                                Ok(Ok(None)) => true,
++                                                Ok(Ok(Some(message))) if message != "duplicate" => { error!("Core RPC rejected block: {message}"); false },
++                                                _ => confirm().await,
++                                            }
++                                        }
++                                    }
++                                    _ => unreachable!(),
++                                }
++                            } else { error!("Block confirmation RPC unavailable"); false }
+                         }
+                     };
+ 
+                     if success {
++                        self.metatron.record_block(blockhash);
+                         info!("SUCCESSFULLY mined block {}", block.block_hash());
+ 
+                         self.send_event(Event::BlockFound(BlockFoundEvent {
+diff --git a/src/wallet.rs b/src/wallet.rs
+index 9a1f549..9f48836 100644
+--- a/src/wallet.rs
++++ b/src/wallet.rs
+@@ -556,6 +556,7 @@ mod tests {
+                 BitcoinOptions {
+                     chain: Some(Chain::Regtest),
+                     bitcoin_data_dir: None,
++                    bitcoin_rpc_host: None,
+                     bitcoin_rpc_port: Some(1),
+                     bitcoin_rpc_cookie_file: None,
+                     bitcoin_rpc_username: Some("user".into()),
+diff --git a/src/workbase.rs b/src/workbase.rs
+index 52694f5..24fe21c 100644
+--- a/src/workbase.rs
++++ b/src/workbase.rs
+@@ -8,6 +8,7 @@ pub(crate) trait Workbase: Clone + Send + Sync + 'static {
+     fn ntime(&self) -> Ntime;
+     fn height(&self) -> i32;
+     fn coinbase_value(&self) -> Option<i64>;
++    fn native_template_id(&self) -> Option<u64> { None }
+ 
+     fn create_job(
+         self: &Arc<Self>,
+@@ -56,6 +57,8 @@ impl Workbase for BlockTemplate {
+         Some(self.coinbase_value.to_sat() as i64)
+     }
+ 
++    fn native_template_id(&self) -> Option<u64> { self.native.as_ref().map(|n| n.id) }
++
+     fn create_job(
+         self: &Arc<Self>,
+         enonce1: &Extranonce,
+@@ -71,7 +74,10 @@ impl Workbase for BlockTemplate {
+             .context("system time before UNIX epoch")?
+             .as_secs();
+ 
+-        let (_coinbase_tx, coinb1, coinb2) = CoinbaseBuilder::new(
++        let (coinb1, coinb2) = if let Some(native) = &self.native {
++            crate::native_ipc::build_coinbase(native, address, enonce1, enonce2_size, self.coinbase_value)?
++        } else {
++            let (_coinbase_tx, coinb1, coinb2) = CoinbaseBuilder::new(
+             address.clone(),
+             enonce1.clone(),
+             enonce2_size,
+@@ -81,9 +87,11 @@ impl Workbase for BlockTemplate {
+         )
+         .with_aux(self.coinbaseaux.clone())
+         .with_timestamp(timestamp)
+-        .with_pool_sig("|parasite|".into())
++        .with_pool_sig("|RZO|".into())
+         .build()
+         .context("failed to build coinbase")?;
++            (coinb1, coinb2)
++        };
+ 
+         Ok(Job {
+             job_id,
+@@ -97,7 +105,7 @@ impl Workbase for BlockTemplate {
+     }
+ 
+     fn clean_jobs(&self, prev: Option<&Self>) -> bool {
+-        prev.map(|prev| prev.height != self.height).unwrap_or(true)
++        prev.map(|prev| prev.height != self.height || prev.previous_block_hash != self.previous_block_hash).unwrap_or(true)
+     }
+ 
+     fn build_block(&self, job: &Job<Self>, submit: &Submit, header: Header) -> Result<Block> {
+@@ -108,14 +116,21 @@ impl Workbase for BlockTemplate {
+         .context("failed to decode coinbase hex")?;
+ 
+         let mut cursor = bitcoin::io::Cursor::new(&coinbase_bin);
+-        let coinbase_tx = Transaction::consensus_decode_from_finite_reader(&mut cursor)
++        let mut coinbase_tx = Transaction::consensus_decode_from_finite_reader(&mut cursor)
+             .context("failed to decode coinbase transaction")?;
+ 
++        if let Some(native) = &self.native {
++            if !native.witness.is_empty() { coinbase_tx.input[0].witness.push(&native.witness); }
++        } else if !self.default_witness_commitment.is_empty() {
++            coinbase_tx.input[0].witness.push([0u8;32]);
++        }
+         let txdata = std::iter::once(coinbase_tx)
+             .chain(self.transactions.iter().map(|tx| tx.transaction.clone()))
+             .collect();
+ 
+         let block = Block { header, txdata };
++        ensure!(block.check_merkle_root(), "candidate merkle mismatch");
++        ensure!(block.check_witness_commitment(), "candidate witness commitment mismatch");
+ 
+         if self.height > 16 {
+             ensure!(

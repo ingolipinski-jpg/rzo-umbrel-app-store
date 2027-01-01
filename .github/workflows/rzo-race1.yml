@@ -1,0 +1,57 @@
+name: Build and verify RZO Race 1 preview
+on:
+  push:
+    branches: [race1-build-1.4.0-rc2]
+    paths:
+      - 'rzo-btc-solo-pool-race1/**'
+      - '.github/workflows/rzo-race1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      IMAGE: ghcr.io/ingolipinski-jpg/rzo-para-ipc-runtime:race1-1.4.0-rc2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build exact upstream plus RZO patch and run Rust tests
+        working-directory: rzo-btc-solo-pool-race1
+        run: docker build --platform linux/amd64 -t "$IMAGE" .
+      - name: Validate built binary and static app configuration
+        working-directory: rzo-btc-solo-pool-race1
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint python3 "$IMAGE" -B -c 'import ast,hashlib,pathlib,subprocess; b=pathlib.Path("/usr/local/bin/para"); expected=pathlib.Path("/opt/rzo/runtime/release.sha256").read_text().split()[0]; assert hashlib.sha256(b.read_bytes()).hexdigest()==expected; h=subprocess.check_output([str(b),"pool","--help"],text=True); assert "--bitcoin-rpc-host" in h and "--high-diff-port" in h and "--sv2-port" not in h; ast.parse(pathlib.Path("/opt/rzo/webui/server.py").read_text()); print("PASS image binary, direct RPC and SV1, WebUI syntax",expected)'
+          TMP=$(mktemp -d)
+          printf 'services:\n  app_proxy:\n    image: python:3.13-slim-trixie\n' > "$TMP/proxy.yml"
+          APP_DATA_DIR="$TMP/no-app-data" UMBREL_ROOT="$TMP/no-umbrel-root" APP_BITCOIN_RPC_USER=synthetic APP_BITCOIN_RPC_PASS=synthetic APP_BITCOIN_NODE_IP=127.0.0.1 APP_BITCOIN_RPC_PORT=8332 docker compose -f docker-compose.yml -f "$TMP/proxy.yml" config --quiet
+      - name: Verify native IPC blocks, WebUI, status routes and widget in an isolated Docker network
+        working-directory: rzo-btc-solo-pool-race1
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          D="$RUNNER_TEMP/RZO-BTC-054-IPC-20270101"
+          mkdir -p "$D/regtest-tools"
+          curl -fL --retry 3 https://bitcoincore.org/bin/bitcoin-core-32.1/bitcoin-32.1-x86_64-linux-gnu.tar.gz -o "$D/regtest-tools/core.tar.gz"
+          echo "61545c17c3120fb7412f896d248b11993af04ec8817aad3649c55b2afb044963  $D/regtest-tools/core.tar.gz" | sha256sum -c -
+          tar -xzf "$D/regtest-tools/core.tar.gz" -C "$D/regtest-tools"
+          cp ci/regtest.py "$D/regtest.py"
+          bash ci/container-regtest.sh "$D" "$IMAGE"
+          test "$(cat "$D/container-status.txt")" = CONTAINER_REGTEST_PASS
+      - name: Publish only the validated Race 1 preview image
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE"
+          DIGEST=$(docker image inspect "$IMAGE" --format '{{index .RepoDigests 0}}')
+          test -n "$DIGEST"
+          echo "RACE1_PUBLISHED_DIGEST=$DIGEST"
+          echo "Verified Race 1 preview: `$DIGEST`" >> "$GITHUB_STEP_SUMMARY"
+          docker logout ghcr.io
