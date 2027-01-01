@@ -38,8 +38,23 @@ docker network create --internal --label rzo.test-only=true "$NET" >/dev/null
 COMMON=(--network "$NET" --user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777 --label rzo.test-only=true)
 docker run -d --name "$CORE" "${COMMON[@]}" --network-alias core -v "$B:/opt/bitcoin:ro" -v "$RUN/core:/core" --entrypoint /opt/bitcoin/libexec/bitcoin-node "$IMAGE"     -regtest -datadir=/core -ipcbind=unix -networkactive=0 -listen=0 -dnsseed=0 -discover=0 -connect=0 -server=1 -rpcbind=0.0.0.0 -rpcallowip=0.0.0.0/0 -rpcport=29443 -fallbackfee=0.0002 -printtoconsole=1 >/dev/null
 cli(){ docker exec "$CORE" /opt/bitcoin/bin/bitcoin-cli -regtest -datadir=/core -rpcport=29443 "$@"; }
-for i in $(seq 1 50);do if [[ -S "$RUN/core/regtest/node.sock" ]] && [[ $(cli getblockcount 2>/dev/null || true) == 0 ]];then break;fi;sleep 1;done
-test -S "$RUN/core/regtest/node.sock"; test "$(cli getblockcount)" = 0
+# The GitHub runner is UID 1001, but the private Core data directory is UID 1000.
+# Check the socket from the Core container, not from the unprivileged host.
+core_ready=0
+for i in $(seq 1 50); do
+    if docker exec "$CORE" test -S /core/regtest/node.sock && [[ $(cli getblockcount 2>/dev/null || true) == 0 ]]; then
+        core_ready=1; break
+    fi
+    sleep 1
+done
+if [[ "$core_ready" != 1 ]]; then
+    echo "Core socket or RPC failed readiness (host UID $(id -u), container UID 1000)"
+    docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$CORE"
+    docker exec "$CORE" stat /core/regtest/node.sock || true
+    docker logs --tail 30 "$CORE" 2>&1 || true
+    exit 1
+fi
+echo "PASS isolated Core IPC socket and RPC readiness"
 cli createwallet rzo-direct-test >/dev/null
 ADDR=$(cli -rpcwallet=rzo-direct-test getnewaddress)
 cli generatetoaddress 101 "$ADDR" >/dev/null
@@ -52,7 +67,7 @@ for i in $(seq 1 20); do
     if docker exec "$UI" python3 -c 'import json,urllib.request; assert json.load(urllib.request.urlopen("http://127.0.0.1:2020/api/pool/direct-ipc",timeout=3))["state"]=="confirmed"' >/dev/null 2>&1; then ready=1;break;fi
     sleep 1
 done
-test "$ready" = 1 || { echo "Direct IPC WebUI not ready in isolated network"; exit 1; }
+test "$ready" = 1 || { echo "Direct IPC WebUI not ready in isolated network"; docker logs --tail 20 "$POOL" 2>&1 || true; docker logs --tail 20 "$UI" 2>&1 || true; exit 1; }
 # Run the synthetic miners and HTTP client inside the same internal network.
 # The CLI accesses only the isolated Core via the test cookie mounted read-only.
 cat > "$RUN/bitcoin-cli" <<'EOF'
