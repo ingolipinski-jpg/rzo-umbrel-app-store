@@ -19,7 +19,7 @@
     return v===0?"0 H/s":v.toLocaleString("de-DE",{maximumFractionDigits:2})+" H/s";
   }
   function poolRate(pool,key){
-    if(pool?.statistics_complete!==true||pool?.persistence_ok!==true)return null;
+    if(pool?.statistics_complete!==true||(pool?.persistence_ok!==true&&!(pool?.statistics_source==="direct-authenticated-pool"&&pool?.persistence_ok!==false)))return null;
     return rate(pool.downstream?.stats?.[key]);
   }
   function history(rows,key){

@@ -30,7 +30,7 @@ STATUS_TOKEN_FILE = Path(os.environ.get("RZO_STATUS_TOKEN_FILE", "/status-secret
 WEB_ROOT = Path(__file__).resolve().parent
 WEBUI_DATA = Path(os.environ.get("RZO_WEBUI_DATA_DIR", "/home/umbrel/rzo-webui-data"))
 POOL_DATA = Path(os.environ.get("RZO_POOL_DATA_DIR", "/home/umbrel/para-data"))
-NODE_PEER_SNAPSHOT = Path("/run/rzo-node-peers.json")
+NODE_PEER_SNAPSHOT = WEBUI_DATA / "watchers" / "rzo-node-peers.json"
 BITCOIN_HOST = os.environ["BITCOIN_HOST"]
 BITCOIN_RPC_PORT = int(os.environ["BITCOIN_RPC_PORT"])
 STRATUM_HOST = os.environ["RZO_STRATUM_HOST"]
@@ -1488,6 +1488,12 @@ def _rzo_pool_status() -> dict[str, Any]:
         downstream["user_count"] = len({key[0] for key in by_worker})
         downstream["session_count"] = len(sessions)
         downstream["idle_count"] = sum(not any(_rzo_live_worker_status(s)=="online" for s in group) for group in by_worker.values())
+    stats = downstream.get("stats") if isinstance(downstream, dict) else None
+    status["statistics_complete"] = isinstance(stats, dict) and all(
+        type(stats.get(k)) in (int, float) and math.isfinite(stats[k]) and stats[k] >= 0
+        for k in ("hashrate_1m", "hashrate_5m", "hashrate_15m", "hashrate_1hr", "hashrate_1d", "accepted_shares", "rejected_shares")
+    )
+    status["statistics_source"] = "direct-authenticated-pool"
     archive = _rzo_alltime_refresh()
 
     all_time_best = _rzo_alltime_pool_best(
@@ -1524,10 +1530,6 @@ def _rzo_pool_status() -> dict[str, Any]:
     return status
 
 
-_RZO_DEVICE_AGENTS_PATH = Path(
-    str(WEBUI_DATA / "rzo-device-agents.json")
-)
-
 _RZO_ALLTIME_PATH = Path(
     str(WEBUI_DATA / "rzo-alltime-best.json")
 )
@@ -1541,52 +1543,6 @@ def _rzo_safe_float(value: Any) -> float:
 
     if result < 0:
         return 0.0
-
-    return result
-
-
-def _rzo_load_device_agents() -> dict[str, dict[str, Any]]:
-    try:
-        payload = json.loads(
-            _RZO_DEVICE_AGENTS_PATH.read_text()
-        )
-    except Exception:
-        return {}
-
-    entries = payload.get("entries", {})
-
-    if not isinstance(entries, dict):
-        return {}
-
-    result = {}
-
-    for entry in entries.values():
-        if not isinstance(entry, dict):
-            continue
-
-        address = str(
-            entry.get("address") or ""
-        ).strip()
-
-        worker = str(
-            entry.get("worker") or ""
-        ).strip()
-
-        user_agent = str(
-            entry.get("user_agent") or ""
-        ).strip()
-
-        if not address:
-            continue
-
-        result[f"{address}|{worker}"] = {
-            "user_agent": user_agent,
-            "session_started_at": (
-                entry.get("session_started_at")
-                or entry.get("last_seen")
-            ),
-            "last_seen": entry.get("last_seen"),
-        }
 
     return result
 
@@ -1743,6 +1699,8 @@ def _rzo_worker_device_fallback(worker_name: str):
 
     if "xminer" in lowered:
         return "xMiner"
+    if "nerdqaxe" in lowered:
+        return "NerdQAxe"
 
     return None
 
@@ -1754,6 +1712,10 @@ def _rzo_device_type(
     raw_agent = str(user_agent or "").strip()
     agent = raw_agent.lower().replace(" ", "")
 
+    if "nexuss1" in agent or "nexus-s1" in agent:
+        return "Nexus S1", "watcher"
+    if "nerdqaxehydro" in agent or "nerdqaxe-hydro" in agent:
+        return "NerdQAxe Hydro", "watcher"
     if "nerdqaxe++" in agent:
         return "NerdQAxe++", "watcher"
 
@@ -1799,13 +1761,6 @@ def _rzo_device_type(
     if "braiins" in agent:
         return "Braiins", "watcher"
 
-    fallback = _rzo_worker_device_fallback(
-        worker_name
-    )
-
-    if fallback:
-        return fallback, "worker-fallback"
-
     if raw_agent:
         family = re.split(
             r"[/:\s]",
@@ -1816,6 +1771,9 @@ def _rzo_device_type(
         if family:
             return family[:48], "watcher"
 
+    fallback = _rzo_worker_device_fallback(worker_name)
+    if fallback:
+        return fallback, "worker-fallback"
     return "Unbekannt", "unknown"
 
 
@@ -1841,7 +1799,6 @@ def _rzo_live_sessions():
 
 def _rzo_pool_connected_miners() -> dict[str, Any]:
     def build():
-        agents = _rzo_load_device_agents()
         grouped = {}
         counts = {"watcher": 0, "worker-fallback": 0, "unknown": 0}
         total = 0.0
@@ -1854,8 +1811,7 @@ def _rzo_pool_connected_miners() -> dict[str, Any]:
             best = _rzo_safe_float(stats.get("best_share"))
             if not math.isfinite(rate) or not math.isfinite(best):
                 raise ValueError("Invalid mining statistics")
-            agent = agents.get(f"{address}|{worker}", {})
-            device, source = _rzo_device_type(str(agent.get("user_agent") or ""), worker)
+            device, source = _rzo_device_type(str(session.get("user_agent") or ""), worker)
             if source not in counts:
                 source = "unknown"
             counts[source] += 1
@@ -2262,10 +2218,6 @@ class RZOHandler(SimpleHTTPRequestHandler):
                     worker["status"] = _rzo_live_worker_status(session)
                     worker["last_share"] = session_stats.get("last_share")
 
-                    device_entry = _rzo_load_device_agents().get(
-                        f"{address}|{worker_name}",
-                        {},
-                    )
                     worker["session_started_at"] = session.get("session_started_at")
                 else:
                     # Keine aktive Session:
@@ -2633,7 +2585,6 @@ class RZOHandler(SimpleHTTPRequestHandler):
                 if not isinstance(raw_sessions, list):
                     raw_sessions = []
 
-                device_agents = _rzo_load_device_agents()
                 workers = []
 
                 def iso_timestamp(value):
@@ -2673,14 +2624,8 @@ class RZOHandler(SimpleHTTPRequestHandler):
                     if not isinstance(stats, dict):
                         stats = {}
 
-                    device_entry = device_agents.get(
-                        f"{address}|{worker_name}",
-                        {},
-                    )
-
                     start_timestamp = (
-                        device_entry.get("session_started_at")
-                        or device_entry.get("last_seen")
+                        session.get("session_started_at")
                         or detail.get("authorized_at")
                     )
 

@@ -3,14 +3,12 @@ id: rzo-btc-solo-pool-race1
 category: bitcoin
 name: RZO BTC Solo Pool Race 1
 icon: "https://raw.githubusercontent.com/ingolipinski-jpg/rzo-umbrel-app-store/main/rzo-btc-solo-pool-race1/icon.png?v=2"
-version: "1.4.0-rc2"
+version: "1.4.0-rc3"
 releaseNotes: |-
-  Release candidate (not stable): original Para 0.5.4 with direct Bitcoin Core 32 native IPC.
-  One direct SV1 session and share-validation path; no SV2 translator.
-  Worker status and session counting corrected; disconnected records remain historical.
-  Independent app ID and data. Original RZO pool remains untouched.
-  WebUI authenticates the two legacy read-only status routes separately.
-  Preview release: Mainnet canary ongoing. Same SV1 ports and WebUI port as the original pool; stop the old app before starting Race 1 on the same host.
+  Race 1 preview RC3: native Stratum V1 subscribe user-agent passed directly to the authenticated session API.
+  Miner recognition no longer needs privileged packet capture; worker-name fallback is used only if no agent is supplied.
+  Restore valid live hash estimates, fix Umbrel widget refresh and keep personal miner API compatible.
+  All 536 Rust tests and isolated native IPC regtest passed. Same app ID, data and ports; the original RZO app remains untouched.
 dependencies:
   - bitcoin
 tagline: RZO BTC Solo Pool Race 1 · Direct IPC

@@ -38,7 +38,7 @@ class Miner:
     def __init__(self,address,name):
         self.s=socket.create_connection((os.environ.get('RZO_TEST_POOL_HOST','127.0.0.1'),29569),timeout=10)
         self.s.settimeout(35);self.f=self.s.makefile('rb');self.id=0;self.jobs=[];self.diff=None;self.user=address+'.'+name
-        x=self.call('mining.subscribe',['RZO-direct-regtest']);assert x.get('error') is None,x
+        x=self.call('mining.subscribe',['NerdQAxe++/regtest' if name=='miner1' else 'BitaxeGamma/regtest']);assert x.get('error') is None,x
         self.en1=x['result'][1];self.en2size=x['result'][2]
         x=self.call('mining.authorize',[self.user,'x']);assert x.get('result') is True,x
     def read(self):
@@ -102,7 +102,13 @@ try:
     assert m1.en1!=m2.en1, 'duplicate extranonce'
     status=api("/api/pool/ipc-status")
     assert status["state"]=="confirmed" and status["last_blockheight"]==102 and status["source"]=="native-ipc",status
-    check_sessions(2)
+    snap=check_sessions(2)
+    assert {x["worker_name"]:x.get("user_agent") for x in snap["sessions"]}=={"miner1":"NerdQAxe++/regtest","miner2":"BitaxeGamma/regtest"},snap
+    devices=ui("/api/pool/connected-miners")
+    assert devices["watcher_identified"]==2 and devices["fallback_identified"]==0 and devices["unknown"]==0,devices
+    assert {x["type"] for x in devices["rows"]}=={"NerdQAxe++","Bitaxe Gamma"},devices
+    assert ui("/api/pool/status")["statistics_complete"] is True
+    print("PASS real SV1 mining.subscribe device identity, no workername fallback",flush=True)
     try:
         urllib.request.urlopen("http://"+os.environ.get("RZO_TEST_POOL_HOST","127.0.0.1")+":29570/api/pool/connections",timeout=3)
         raise AssertionError("unauthenticated API unexpectedly accessible")
@@ -119,11 +125,14 @@ try:
     if os.environ.get("RZO_TEST_WIDGET_PORT"):
         with urllib.request.urlopen("http://"+os.environ.get("RZO_TEST_WIDGET_HOST","127.0.0.1")+":"+os.environ["RZO_TEST_WIDGET_PORT"]+"/api/widget/stats",timeout=8) as response:
             widget=json.load(response)
+        assert widget["refresh"]=="5s",widget
         items={i["title"]:i["text"] for i in widget["items"]}
         assert items["Workers"]=="2" and items["Users"]=="2",widget
         print("PASS widget with two live miners",flush=True)
     assert check_ui(p1,1,"idle")["workers"][0]["session_started_at"]>0
     assert check_ui(p2,1,"idle")["workers"][0]["session_started_at"]>0
+    assert len(ui("/api/client/"+p1)["workers"])==1
+    print("PASS personal miner and compatibility client API",flush=True)
     print("PASS live IPC, authenticated API, two current SV1 sessions and WebUI idle state",flush=True)
     tip=rpc('getbestblockhash'); j1=m1.job(tip);j2=m2.job(tip)
     # A real witness-spend with >20k sat fee should trigger a same-tip update after 20s.
